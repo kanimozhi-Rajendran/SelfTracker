@@ -18,7 +18,16 @@ import Analytics from './pages/Analytics';
 import Settings from './pages/Settings';
 import Auth from './pages/Auth';
 import Onboarding from './pages/Onboarding';
-import { Award, X } from 'lucide-react';
+
+// New Pages
+import Calendar from './pages/Calendar';
+import Tasks from './pages/Tasks';
+import Notes from './pages/Notes';
+import Documents from './pages/Documents';
+import Career from './pages/Career';
+import Community from './pages/Community';
+
+import { Award, X, Bell } from 'lucide-react';
 
 export const App: React.FC = () => {
   const [sessionEmail, setSessionEmail] = useState<string | null>(dbService.getActiveUserEmail());
@@ -36,6 +45,15 @@ export const App: React.FC = () => {
   // Level Up Modal trigger
   const [showLevelUp, setShowLevelUp] = useState(false);
   const [leveledUpTo, setLeveledUpTo] = useState(0);
+
+  // Notification drawer trigger
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [notifications, setNotifications] = useState([
+    { id: 'not_1', text: 'Pill Reminder: Take Multivitamin', type: 'health', time: '08:30 PM' },
+    { id: 'not_2', text: 'Exam Alert: Leetcode DSA Recursion today', type: 'learning', time: '03:00 PM' },
+    { id: 'not_3', text: 'Bill Reminder: LifeOS premium $12 renewal due in 3 days', type: 'finance', time: 'Tomorrow' },
+    { id: 'not_4', text: 'AI optimization tip: Turn off blue light screens at 10:15 PM', type: 'coach', time: '10:15 PM' }
+  ]);
 
   // Sync state with active user session
   useEffect(() => {
@@ -142,6 +160,18 @@ export const App: React.FC = () => {
     switch (activeTab) {
       case 'dashboard':
         return <Dashboard data={data} setData={handleUpdateData} setActiveTab={setActiveTab} awardXp={awardXp} />;
+      case 'calendar':
+        return <Calendar data={data} setData={handleUpdateData} awardXp={awardXp} />;
+      case 'tasks':
+        return <Tasks data={data} setData={handleUpdateData} awardXp={awardXp} />;
+      case 'notes':
+        return <Notes data={data} setData={handleUpdateData} awardXp={awardXp} />;
+      case 'documents':
+        return <Documents data={data} setData={handleUpdateData} awardXp={awardXp} />;
+      case 'career':
+        return <Career data={data} setData={handleUpdateData} awardXp={awardXp} />;
+      case 'community':
+        return <Community data={data} setData={handleUpdateData} awardXp={awardXp} />;
       case 'lifescore':
         return <LifeScore data={data} />;
       case 'habits':
@@ -214,14 +244,75 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="app-container">
+    <div className="app-container" style={{ position: 'relative' }}>
       {/* Sidebar Navigation */}
       <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} user={data.user} onLogout={handleLogout} />
+
+      {/* Bell Notification trigger at top corner */}
+      <button 
+        onClick={() => setShowNotifications(true)}
+        style={{
+          position: 'fixed', top: '24px', right: '24px',
+          width: '40px', height: '40px', borderRadius: '50%',
+          background: 'rgba(17, 19, 31, 0.65)', border: '1px solid var(--border-color)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          color: '#fff', cursor: 'pointer', zIndex: 90, transition: 'var(--transition)'
+        }}
+        onMouseEnter={e => e.currentTarget.style.borderColor = 'var(--secondary)'}
+        onMouseLeave={e => e.currentTarget.style.borderColor = 'var(--border-color)'}
+        className="pulse-glow-blue"
+      >
+        <Bell size={18} />
+      </button>
 
       {/* Main Content Area */}
       <main className="main-content">
         {renderActivePage()}
       </main>
+
+      {/* Notifications Drawer panel */}
+      {showNotifications && (
+        <div style={{
+          position: 'fixed', top: 0, right: 0, bottom: 0, width: '360px',
+          background: 'rgba(10, 11, 16, 0.95)', borderLeft: '1px solid var(--border-color)',
+          zIndex: 9999, padding: '32px 24px', backdropFilter: 'blur(20px)',
+          animation: 'fadeIn 0.25s ease-out', display: 'flex', flexDirection: 'column'
+        }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', borderBottom: '1px solid rgba(255,255,255,0.05)', paddingBottom: '16px' }}>
+            <h3 style={{ fontSize: '1.25rem', fontFamily: 'var(--font-title)' }}>Notification Console</h3>
+            <button onClick={() => setShowNotifications(false)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}>
+              <X size={18} />
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', flex: 1, overflowY: 'auto' }}>
+            {notifications.map(n => (
+              <div 
+                key={n.id} 
+                className="glass-card" 
+                style={{
+                  padding: '12px 16px', border: '1px solid rgba(255,255,255,0.03)',
+                  borderLeft: `3px solid ${n.type === 'health' ? 'var(--danger)' : n.type === 'learning' ? 'var(--secondary)' : 'var(--primary)'}`
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', color: 'var(--text-sub)', marginBottom: '4px' }}>
+                  <span style={{ textTransform: 'uppercase', fontWeight: 600 }}>{n.type} ALERT</span>
+                  <span>{n.time}</span>
+                </div>
+                <p style={{ fontSize: '0.825rem', color: 'var(--text-main)', lineHeight: 1.4 }}>{n.text}</p>
+              </div>
+            ))}
+          </div>
+
+          <button 
+            onClick={() => { setNotifications([]); awardXp(10, "Cleared notification deck."); }}
+            className="btn btn-secondary" 
+            style={{ width: '100%', padding: '10px' }}
+          >
+            Clear All Alerts
+          </button>
+        </div>
+      )}
 
       {/* Floating XP Toaster Notification */}
       {toast.show && (
