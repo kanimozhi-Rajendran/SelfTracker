@@ -10,6 +10,9 @@ export interface OnboardingData {
     language: string;
     occupation: string;
     education: string;
+    availableTime?: 'less_30' | '30_60' | '60_120' | 'more_120';
+    wakeUpTime?: string;
+    sleepTime?: string;
   };
   goals: {
     career: string;
@@ -38,6 +41,11 @@ export interface OnboardingData {
     currentTopics: string[];
     targetSkills: string[];
     learningStyle: 'visual' | 'auditory' | 'kinesthetic' | 'reading';
+    weaknesses?: string[];
+  };
+  preferences?: {
+    theme: 'dark' | 'light' | 'amoled';
+    notifications: 'all' | 'essential' | 'none';
   };
 }
 
@@ -64,7 +72,17 @@ export const getAllUsers = (): { [email: string]: UserAccount } => {
       passwordHash: hashPassword('password'),
       data: getInitialData('kanimozhi.twin@gmail.com', 'Kanimozhi'),
       onboarding: {
-        personal: { age: 23, gender: 'Female', country: 'India', language: 'Tamil & English', occupation: 'Software Engineer Intern', education: 'Master of Computer Applications' },
+        personal: { 
+          age: 23, 
+          gender: 'Female', 
+          country: 'India', 
+          language: 'Tamil & English', 
+          occupation: 'Software Engineer Intern', 
+          education: 'Master of Computer Applications',
+          availableTime: 'more_120',
+          wakeUpTime: '06:30 AM',
+          sleepTime: '11:00 PM'
+        },
         goals: {
           career: 'Secure full-time FAANG Software Engineer (SDE-1) position',
           learning: 'Master machine learning and advanced system design principles',
@@ -203,7 +221,11 @@ export const dbService = {
     if (!email) return null;
     dbService.enforceRLS(email);
     const users = getAllUsers();
-    return users[email.toLowerCase().trim()] || null;
+    const account = users[email.toLowerCase().trim()] || null;
+    if (account && account.data && !account.data.userId) {
+      account.data.userId = email;
+    }
+    return account;
   },
 
   updateCurrentUserData: (data: LifeOSData) => {
@@ -211,13 +233,17 @@ export const dbService = {
     if (!email) return;
     dbService.enforceRLS(email);
     
-    // Enforce data payload userId ownership matching session
-    if (data.userId.toLowerCase().trim() !== email.toLowerCase().trim()) {
+    const cleanEmail = email.toLowerCase().trim();
+    const cleanUserId = (data.userId || email).toLowerCase().trim();
+    if (cleanUserId !== cleanEmail) {
       throw new Error("RLS Violation: Cannot update data belonging to another user ID.");
     }
     
+    if (!data.userId) {
+      data.userId = email;
+    }
+    
     const users = getAllUsers();
-    const cleanEmail = email.toLowerCase().trim();
     if (users[cleanEmail]) {
       users[cleanEmail].data = data;
       // Keep main display profile name synchronized

@@ -270,12 +270,71 @@ export const Learning: React.FC<LearningProps> = ({ data, setData, awardXp }) =>
   };
 
   const diagnostics = getStudyDiagnostics();
+  const account = dbService.getCurrentUserAccount();
 
   return (
     <div>
       <div style={{ marginBottom: '24px' }}>
-        <h1 style={{ fontSize: '2.5rem', fontWeight: 800, marginBottom: '4px' }}>Cognitive Learning Ecosystem</h1>
+        <h1 style={{ fontSize: '2.5rem', fontWeight: 800, marginBottom: '4px' }}>Cognitive Learning Hub</h1>
         <p style={{ color: 'var(--text-muted)' }}>AI-driven roadmap compilation, adaptive testing, spaced repetition systems, and study log diagnostics.</p>
+      </div>
+
+      {/* ==================== PERSONALIZED CURRICULUM BANNER ==================== */}
+      <div className="glass-card glow-violet" style={{ padding: '20px', marginBottom: '24px', border: '1px solid rgba(139,92,246,0.3)', background: 'rgba(139, 92, 246, 0.02)' }}>
+        <span style={{ fontSize: '0.75rem', color: 'var(--secondary)', fontWeight: 700, textTransform: 'uppercase', display: 'block', marginBottom: '6px' }}>
+          Personalized Life Stage Pathway: {((data.user.role || account?.onboarding?.personal?.occupation || 'working_professional') as string).replace('_', ' ')}
+        </span>
+        
+        {/* 1. STUDENT PATHWAY */}
+        {((data.user.role || account?.onboarding?.personal?.occupation) === 'school_student' || 
+          (data.user.role || account?.onboarding?.personal?.occupation) === 'college_student' || 
+          (data.user.role || account?.onboarding?.personal?.occupation) === 'university_student') && (
+          <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+            <strong style={{ color: '#fff', display: 'block', marginBottom: '4px' }}>Placement & DSA Core Curriculum: Leetcode track</strong>
+            Practice mock algorithmic assessments. Utilize the Spaced Repetition log below to prevent coding logic decay.
+          </div>
+        )}
+
+        {/* 2. WORKING PROFESSIONAL PATHWAY */}
+        {(data.user.role || account?.onboarding?.personal?.occupation) === 'working_professional' && (
+          <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+            <strong style={{ color: '#fff', display: 'block', marginBottom: '4px' }}>AWS Solutions Architect & Senior System Design path</strong>
+            Focus on load distribution nodes, database partitions, and scaling parameters to secure your senior promotion.
+          </div>
+        )}
+
+        {/* 3. FREELANCER PATHWAY */}
+        {(data.user.role || account?.onboarding?.personal?.occupation) === 'freelancer' && (
+          <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+            <strong style={{ color: '#fff', display: 'block', marginBottom: '4px' }}>Contract drafting, Client acquisition, and invoice accounting</strong>
+            Master contract negotiations and track client hourly balances. Solve mock scenarios to optimize yield margins.
+          </div>
+        )}
+
+        {/* 4. ENTREPRENEUR PATHWAY */}
+        {(data.user.role || account?.onboarding?.personal?.occupation) === 'entrepreneur' && (
+          <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+            <strong style={{ color: '#fff', display: 'block', marginBottom: '4px' }}>Capital raising campaigns, ARR metrics, and team operations</strong>
+            Understand MRR scaling logic, cap-table structures, and cash burn thresholds. Evolve your operations scores.
+          </div>
+        )}
+
+        {/* 5. HOMEMAKER / PARENT PATHWAY */}
+        {((data.user.role || account?.onboarding?.personal?.occupation) === 'homemaker' || 
+          (data.user.role || account?.onboarding?.personal?.occupation) === 'parent') && (
+          <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+            <strong style={{ color: '#fff', display: 'block', marginBottom: '4px' }}>Family meal planning, budgeting, and home metrics optimization</strong>
+            Design nutritious vegetarians grids, audit discretionary ledgers, and synchronize family daily agendas.
+          </div>
+        )}
+
+        {/* 6. SENIOR CITIZEN PATHWAY */}
+        {(data.user.role || account?.onboarding?.personal?.occupation) === 'senior_citizen' && (
+          <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+            <strong style={{ color: '#fff', display: 'block', marginBottom: '4px' }}>Cognitive memory exercises & walking consistency routines</strong>
+            Solve daily cognitive word puzzles and track walk schedules. Speak to the AI assistant for auditory explanation guides.
+          </div>
+        )}
       </div>
 
       {/* Sub-tab navigation */}

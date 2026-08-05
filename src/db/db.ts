@@ -7,6 +7,7 @@ export interface UserProfile {
   xp: number;
   badges: string[]; // Badge IDs
   avatarSeed: string;
+  role?: string;
 }
 
 export interface Habit {
@@ -91,6 +92,46 @@ export interface MealLog {
   date: string;
 }
 
+export interface RoutineTask {
+  id: string;
+  label: string;
+  time: string; // e.g., "08:00 AM" or "Morning"
+  category: 'health' | 'learning' | 'career' | 'personal' | 'finance' | 'wellness';
+  duration: number; // minutes
+  priority: 'low' | 'medium' | 'high';
+  completed: boolean;
+  skipped: boolean;
+  skipReason?: string;
+  rescheduled?: boolean;
+  rescheduledTo?: string; // YYYY-MM-DD
+  mandatory: boolean;
+  linkedHabitId?: string;
+  linkedGoalId?: string;
+  originalDuration?: number;
+}
+
+export interface DailyCheckIn {
+  date: string;
+  mood: 'Excellent' | 'Good' | 'Neutral' | 'Tired' | 'Stressed';
+  energy: number; // 1 to 10
+  availableTime: 'less_30' | '30_60' | '60_120' | 'more_120';
+}
+
+export interface DailyRoutine {
+  date: string;
+  checkIn?: DailyCheckIn;
+  tasks: RoutineTask[];
+  adaptiveFeedback?: string;
+  overallStatus?: 'excellent' | 'normal' | 'simplified';
+}
+
+export interface TaskCompletion {
+  taskId: string;
+  date: string;
+  completedAt: string;
+  xpAwarded: number;
+}
+
 export interface LifeOSData {
   userId: string;
   user: UserProfile;
@@ -102,6 +143,7 @@ export interface LifeOSData {
   journals: { [date: string]: JournalEntry };
   studySessions?: FocusSession[];
   mealLogs?: MealLog[];
+  dailyRoutines?: { [date: string]: DailyRoutine };
 }
 
 // Default badges dictionary
@@ -151,7 +193,8 @@ export const getInitialData = (email: string, name: string): LifeOSData => {
       dailyLogs: {},
       journals: {},
       studySessions: [],
-      mealLogs: []
+      mealLogs: [],
+      dailyRoutines: {}
     };
   }
 
@@ -287,7 +330,8 @@ export const getInitialData = (email: string, name: string): LifeOSData => {
     dailyLogs,
     journals,
     studySessions: [],
-    mealLogs: []
+    mealLogs: [],
+    dailyRoutines: {}
   };
 };
 
