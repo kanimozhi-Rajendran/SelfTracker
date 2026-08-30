@@ -126,7 +126,7 @@ export const Health: React.FC<HealthProps> = ({ data, setData, awardXp }) => {
 
     setAnalyzingDiet(true);
     try {
-      const apiKey = dbService.getOpenAiKey();
+      const apiKey = dbService.getActiveAiConfig().key;
       const desc = mealDescription || (selectedMockPhoto ? `Scanned food item: ${selectedMockPhoto}` : '');
       const report = await aiService.getNutrition(desc, !!selectedMockPhoto, apiKey);
       setNutritionReport(report);

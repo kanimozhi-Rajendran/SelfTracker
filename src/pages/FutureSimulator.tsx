@@ -26,7 +26,7 @@ export const FutureSimulator: React.FC = () => {
   const handleRunSimulation = async () => {
     setLoading(true);
     try {
-      const apiKey = dbService.getOpenAiKey();
+      const apiKey = dbService.getActiveAiConfig().key;
       
       // We pass the parameters along with user data to compute projections
       const params = {

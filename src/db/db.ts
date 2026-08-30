@@ -10,6 +10,20 @@ export interface UserProfile {
   role?: string;
 }
 
+export interface TestResult {
+  id: string;
+  date: string;
+  score: number;
+  total: number;
+  percentage: number;
+}
+
+export interface SubjectStudyGuide {
+  summary: string;
+  keyConcepts: string[];
+  studyTips: string[];
+}
+
 export interface Habit {
   id: string;
   label: string;
@@ -19,6 +33,13 @@ export interface Habit {
   bestStreak: number;
   history: string[]; // List of YYYY-MM-DD completion dates
   riskLevel: 'low' | 'medium' | 'high';
+  time?: string; // e.g. "08:00 AM"
+  reminderEnabled?: boolean;
+  missed?: boolean;
+  type?: 'habit' | 'subject';
+  duration?: number;
+  studyGuide?: SubjectStudyGuide;
+  testHistory?: TestResult[];
 }
 
 export interface Milestone {
@@ -70,6 +91,7 @@ export interface DailyLog {
   mood: 'Excellent' | 'Good' | 'Neutral' | 'Tired' | 'Stressed';
   energy: number;
   habitsCompleted: string[]; // Habit IDs completed on this day
+  missedTasks?: string[]; // Task IDs or labels missed on this day
 }
 
 export interface FocusSession {
@@ -95,10 +117,12 @@ export interface MealLog {
 export interface RoutineTask {
   id: string;
   label: string;
+  title?: string;
   time: string; // e.g., "08:00 AM" or "Morning"
   category: 'health' | 'learning' | 'career' | 'personal' | 'finance' | 'wellness';
   duration: number; // minutes
   priority: 'low' | 'medium' | 'high';
+  status?: 'todo' | 'progress' | 'blocked' | 'done';
   completed: boolean;
   skipped: boolean;
   skipReason?: string;
@@ -108,6 +132,15 @@ export interface RoutineTask {
   linkedHabitId?: string;
   linkedGoalId?: string;
   originalDuration?: number;
+  missed?: boolean;
+  snoozedUntil?: string; // ISO timestamp or formatted time
+  reminderEnabled?: boolean;
+  dueDate?: string; // YYYY-MM-DD
+  repeating?: 'none' | 'daily' | 'weekly' | 'monthly';
+  labels?: string[];
+  subtasks?: Array<{ id: string; label: string; completed: boolean }>;
+  xpReward?: number;
+  type?: 'task' | 'subject';
 }
 
 export interface DailyCheckIn {
@@ -132,6 +165,13 @@ export interface TaskCompletion {
   xpAwarded: number;
 }
 
+export interface ReminderSettings {
+  enabled: boolean;
+  leadMinutes: number; // 0 = exact time, 5 = 5 min before, 10 = 10 min before
+  soundEnabled?: boolean;
+  permissionRequested?: boolean;
+}
+
 export interface LifeOSData {
   userId: string;
   user: UserProfile;
@@ -144,6 +184,9 @@ export interface LifeOSData {
   studySessions?: FocusSession[];
   mealLogs?: MealLog[];
   dailyRoutines?: { [date: string]: DailyRoutine };
+  settings?: {
+    reminders?: ReminderSettings;
+  };
 }
 
 // Default badges dictionary
@@ -263,26 +306,26 @@ export const getInitialData = (email: string, name: string): LifeOSData => {
       avatarSeed: 'kanimozhi'
     },
     habits: [
-      { id: 'h_meditate', label: 'Mindful Meditation (15m)', category: 'wellness', frequency: 'daily', streak: 4, bestStreak: 8, history: [getRelativeDateString(0), getRelativeDateString(1), getRelativeDateString(2), getRelativeDateString(3)], riskLevel: 'low' },
-      { id: 'h_dsa', label: 'Solve LeetCode / DSA Problems', category: 'learning', frequency: 'daily', streak: 9, bestStreak: 12, history: Array.from({length: 9}, (_, idx) => getRelativeDateString(idx)), riskLevel: 'low' },
+      { id: 'h_meditate', label: 'Mindful Meditation & Breathing (15m)', category: 'wellness', frequency: 'daily', streak: 4, bestStreak: 8, history: [getRelativeDateString(0), getRelativeDateString(1), getRelativeDateString(2), getRelativeDateString(3)], riskLevel: 'low' },
+      { id: 'h_reading', label: 'Daily Focused Skill & Book Reading', category: 'learning', frequency: 'daily', streak: 9, bestStreak: 12, history: Array.from({length: 9}, (_, idx) => getRelativeDateString(idx)), riskLevel: 'low' },
       { id: 'h_water', label: 'Drink 3 Liters Water', category: 'health', frequency: 'daily', streak: 12, bestStreak: 15, history: Array.from({length: 12}, (_, idx) => getRelativeDateString(idx)), riskLevel: 'low' },
-      { id: 'h_gym', label: 'Strength Workout / Cardio', category: 'health', frequency: 'daily', streak: 0, bestStreak: 5, history: [getRelativeDateString(2), getRelativeDateString(4)], riskLevel: 'high' },
-      { id: 'h_finance', label: 'Log Daily Expense & Save ₹500', category: 'finance', frequency: 'daily', streak: 3, bestStreak: 9, history: [getRelativeDateString(0), getRelativeDateString(1), getRelativeDateString(2)], riskLevel: 'medium' }
+      { id: 'h_gym', label: 'Physical Exercise / Cardio Session', category: 'health', frequency: 'daily', streak: 0, bestStreak: 5, history: [getRelativeDateString(2), getRelativeDateString(4)], riskLevel: 'high' },
+      { id: 'h_finance', label: 'Log Daily Expense & Save Surplus', category: 'finance', frequency: 'daily', streak: 3, bestStreak: 9, history: [getRelativeDateString(0), getRelativeDateString(1), getRelativeDateString(2)], riskLevel: 'medium' }
     ],
     goals: [
       {
-        id: 'g_placement',
-        label: 'Secure FAANG Placement (Software Development Engineer)',
+        id: 'g_career_milestone',
+        label: 'Deliver High-Impact Career Milestone Project',
         category: 'career',
         progress: 70,
         targetDate: getRelativeDateString(-120), 
         successProbability: 85,
-        nextSteps: ['Complete dynamic programming cheat sheet', 'Conduct 3 mock interviews with AI Twin', 'Optimize system design notes'],
+        nextSteps: ['Complete project roadmap', 'Review weekly milestones', 'Finalize deliverable polish'],
         milestones: [
-          { id: 'm1', label: 'Solve 300 DSA Problems on LeetCode', completed: true },
-          { id: 'm2', label: 'Build Portfolio with 3 React projects', completed: true },
-          { id: 'm3', label: 'Revamp Resume & Apply to 50 Roles', completed: false },
-          { id: 'm4', label: 'Pass Technical Screening Rounds', completed: false }
+          { id: 'm1', label: 'Draft initial architecture and outline', completed: true },
+          { id: 'm2', label: 'Build and test core prototypes', completed: true },
+          { id: 'm3', label: 'Prepare documentation & metrics', completed: false },
+          { id: 'm4', label: 'Launch final deliverable', completed: false }
         ]
       },
       {

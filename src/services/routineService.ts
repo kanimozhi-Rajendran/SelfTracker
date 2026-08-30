@@ -1,7 +1,6 @@
 // Smart Adaptive Daily Routine Engine for LifeOS
 import type { UserAccount } from '../db/dbService';
 import type { DailyRoutine, RoutineTask, DailyCheckIn, LifeOSData } from '../db/db';
-import { dbService } from '../db/dbService';
 
 export const routineService = {
   // Helper to parse time strings like "06:30 AM" or "10:30 PM"
@@ -29,231 +28,129 @@ export const routineService = {
     return `${h}:${m} ${period}`;
   },
 
-  // Generate a routine based on onboarding details, active habits, goals, and daily check-in biometrics
+  // Generate a routine dynamically driven by the user's actual habits and tasks
   generateRoutine: (userAccount: UserAccount, date: string, checkIn?: DailyCheckIn): DailyRoutine => {
     const data = userAccount.data;
     const onboarding = userAccount.onboarding;
     
-    // Fallback onboarding defaults
+    // Time windows from user onboarding
     const wakeUpStr = onboarding?.personal.wakeUpTime || '07:00 AM';
     const sleepStr = onboarding?.personal.sleepTime || '11:00 PM';
     const initialAvailable = onboarding?.personal.availableTime || 'more_120';
-    const occupation = onboarding?.personal.occupation || 'Working Professional';
     
     const { hour: wakeHour, minute: wakeMin } = routineService.parseTime(wakeUpStr);
-    
-    // Set up standard task slots
-    // Morning slot: wake hour + 1
-    const morningTime = routineService.formatTime(wakeHour + 1, wakeMin);
-    // Afternoon slot: 01:00 PM
-    const afternoonTime = '01:00 PM';
-    // Evening slot: 06:00 PM
-    const eveningTime = '06:00 PM';
-    // Night slot: sleep hour - 1 (min 19:00 / 07:00 PM)
     const { hour: sleepHour } = routineService.parseTime(sleepStr);
-    const nightTime = routineService.formatTime(Math.max(19, sleepHour - 1), 0);
+    
+    // Compute dynamic schedule slots
+    const morningTime = routineService.formatTime(Math.min(11, wakeHour + 1), wakeMin);
+    const afternoonTime = '01:00 PM';
+    const eveningTime = '06:00 PM';
+    const nightTime = routineService.formatTime(Math.max(18, sleepHour - 1), 0);
 
     const taskPool: RoutineTask[] = [];
-
-    // --- Task Pool Generation ---
-    
-    // 1. Core Biometric Habits Synchronization
     const activeHabits = data.habits || [];
-    
-    const meditateHabit = activeHabits.find(h => h.id.includes('meditate'));
-    const waterHabit = activeHabits.find(h => h.id.includes('water'));
-    const gymHabit = activeHabits.find(h => h.id.includes('gym') || h.id.includes('workout'));
-    const dsaHabit = activeHabits.find(h => h.id.includes('dsa') || h.id.includes('algorithms'));
-    const financeHabit = activeHabits.find(h => h.id.includes('finance'));
 
-    // Hydration is basic
-    taskPool.push({
-      id: 'task_h_water',
-      label: waterHabit ? waterHabit.label : 'Hydrate: Drink 3L Water',
-      time: morningTime,
-      category: 'health',
-      duration: 10,
-      priority: 'high',
-      completed: false,
-      skipped: false,
-      mandatory: true,
-      linkedHabitId: waterHabit?.id || 'h_water'
+    // 1. Build tasks directly from the user's active habits
+    activeHabits.forEach((habit, idx) => {
+      // Determine slot based on habit's configured time or smart category defaults
+      let scheduledTime = habit.time;
+      if (!scheduledTime) {
+        switch (habit.category) {
+          case 'health':
+            scheduledTime = morningTime;
+            break;
+          case 'productivity':
+            scheduledTime = afternoonTime;
+            break;
+          case 'learning':
+            scheduledTime = eveningTime;
+            break;
+          case 'wellness':
+            scheduledTime = nightTime;
+            break;
+          default:
+            scheduledTime = morningTime;
+        }
+      }
+
+      // Determine duration and mapped category
+      let duration = 30;
+      let taskCategory: RoutineTask['category'] = 'personal';
+      if (habit.category === 'health') {
+        duration = 20;
+        taskCategory = 'health';
+      } else if (habit.category === 'wellness') {
+        duration = 15;
+        taskCategory = 'wellness';
+      } else if (habit.category === 'learning') {
+        duration = 45;
+        taskCategory = 'learning';
+      } else if (habit.category === 'productivity') {
+        duration = 45;
+        taskCategory = 'career';
+      } else if (habit.category === 'finance') {
+        duration = 15;
+        taskCategory = 'finance';
+      }
+
+      taskPool.push({
+        id: `task_h_${habit.id || idx}`,
+        label: habit.label,
+        title: habit.label,
+        time: scheduledTime,
+        category: taskCategory,
+        duration,
+        priority: idx < 2 ? 'high' : 'medium',
+        completed: false,
+        status: 'todo',
+        skipped: false,
+        mandatory: idx === 0,
+        linkedHabitId: habit.id,
+        reminderEnabled: habit.reminderEnabled !== false,
+        dueDate: date,
+        subtasks: [],
+        labels: [],
+        xpReward: idx < 2 ? 50 : 30
+      });
     });
 
-    // Meditation / Wellness
-    taskPool.push({
-      id: 'task_h_meditate',
-      label: meditateHabit ? meditateHabit.label : 'Mindful Breathing Recovery',
-      time: nightTime,
-      category: 'wellness',
-      duration: 15,
-      priority: 'low',
-      completed: false,
-      skipped: false,
-      mandatory: false,
-      linkedHabitId: meditateHabit?.id || 'h_meditate'
-    });
-
-    // Workout / Gym
-    taskPool.push({
-      id: 'task_h_gym',
-      label: gymHabit ? gymHabit.label : 'Workout session (Cardio / Lift)',
-      time: afternoonTime,
-      category: 'health',
-      duration: 45,
-      priority: 'medium',
-      completed: false,
-      skipped: false,
-      mandatory: false,
-      linkedHabitId: gymHabit?.id || 'h_gym'
-    });
-
-    // DSA Practice
-    taskPool.push({
-      id: 'task_h_dsa',
-      label: dsaHabit ? dsaHabit.label : 'DSA coding checklist practice',
-      time: eveningTime,
-      category: 'learning',
-      duration: 60,
-      priority: 'high',
-      completed: false,
-      skipped: false,
-      mandatory: true,
-      linkedHabitId: dsaHabit?.id || 'h_dsa'
-    });
-
-    // Expense Log / Finance
-    taskPool.push({
-      id: 'task_h_finance',
-      label: financeHabit ? financeHabit.label : 'Log daily expenses & save surplus',
-      time: nightTime,
-      category: 'finance',
-      duration: 10,
-      priority: 'medium',
-      completed: false,
-      skipped: false,
-      mandatory: true,
-      linkedHabitId: financeHabit?.id || 'h_finance'
-    });
-
-    // 2. Active Goals checklist Synchronization
+    // 2. Build tasks from user's custom goals (if any)
     const activeGoals = data.goals || [];
-    
-    const placementGoal = activeGoals.find(g => g.id.includes('placement'));
-    const savingsGoal = activeGoals.find(g => g.id.includes('savings'));
-    const runningGoal = activeGoals.find(g => g.id.includes('running'));
-
-    if (placementGoal) {
-      taskPool.push({
-        id: 'task_g_placement',
-        label: `FAANG Placement: Solve system design notes`,
-        time: eveningTime,
-        category: 'career',
-        duration: 45,
-        priority: 'high',
-        completed: false,
-        skipped: false,
-        mandatory: true,
-        linkedGoalId: placementGoal.id
-      });
-    }
-
-    if (savingsGoal) {
-      taskPool.push({
-        id: 'task_g_savings',
-        label: `Wealth Compounding: Audit savings surplus`,
-        time: nightTime,
-        category: 'finance',
-        duration: 15,
-        priority: 'medium',
-        completed: false,
-        skipped: false,
-        mandatory: false,
-        linkedGoalId: savingsGoal.id
-      });
-    }
-
-    if (runningGoal) {
-      taskPool.push({
-        id: 'task_g_running',
-        label: `Run training block: cardioVO2 increase`,
-        time: morningTime,
-        category: 'health',
-        duration: 30,
-        priority: 'low',
-        completed: false,
-        skipped: false,
-        mandatory: false,
-        linkedGoalId: runningGoal.id
-      });
-    }
-
-    // 3. User Type / Occupation Fallbacks (if task pool is small)
-    if (taskPool.length < 4) {
-      const lowerOcc = occupation.toLowerCase();
-      if (lowerOcc.includes('student') || lowerOcc.includes('intern') || lowerOcc.includes('college')) {
+    activeGoals.forEach((goal, idx) => {
+      if (goal.label && goal.label.trim()) {
         taskPool.push({
-          id: 'task_occ_project',
-          label: 'Capstone project sandbox development',
-          time: afternoonTime,
-          category: 'career',
-          duration: 60,
-          priority: 'high',
-          completed: false,
-          skipped: false,
-          mandatory: true
-        });
-        taskPool.push({
-          id: 'task_occ_english',
-          label: 'English language / public writing session',
-          time: morningTime,
-          category: 'learning',
-          duration: 20,
-          priority: 'low',
-          completed: false,
-          skipped: false,
-          mandatory: false
-        });
-      } else if (lowerOcc.includes('professional') || lowerOcc.includes('work') || lowerOcc.includes('engineer')) {
-        taskPool.push({
-          id: 'task_occ_skill',
-          label: 'System Design & tech stack research',
+          id: `task_g_${goal.id || idx}`,
+          label: `Goal Focus: ${goal.label}`,
+          title: `Goal Focus: ${goal.label}`,
           time: eveningTime,
-          category: 'learning',
-          duration: 45,
+          category: goal.category === 'fitness' ? 'health' : goal.category === 'learning' ? 'learning' : 'career',
+          duration: 30,
           priority: 'high',
           completed: false,
+          status: 'todo',
           skipped: false,
-          mandatory: true
-        });
-        taskPool.push({
-          id: 'task_occ_stress',
-          label: 'Post-work recovery block & stretch',
-          time: nightTime,
-          category: 'wellness',
-          duration: 20,
-          priority: 'low',
-          completed: false,
-          skipped: false,
-          mandatory: false
-        });
-      } else {
-        // generic default tasks
-        taskPool.push({
-          id: 'task_occ_reading',
-          label: 'Read official documentations / papers',
-          time: afternoonTime,
-          category: 'learning',
-          duration: 30,
-          priority: 'medium',
-          completed: false,
-          skipped: false,
-          mandatory: false
+          mandatory: false,
+          linkedGoalId: goal.id,
+          dueDate: date,
+          subtasks: [],
+          labels: [],
+          xpReward: 50
         });
       }
+    });
+
+    // If user has zero habits and zero goals, return clean empty routine
+    if (taskPool.length === 0) {
+      return {
+        date,
+        checkIn,
+        tasks: [],
+        adaptiveFeedback: "Add your first habit or custom task to build today's smart daily plan.",
+        overallStatus: 'normal'
+      };
     }
 
-    // Remove duplicates by label
+    // Deduplicate by task label
     const seenLabels = new Set<string>();
     let uniqueTasks = taskPool.filter(t => {
       const labelKey = t.label.toLowerCase().trim();
@@ -262,13 +159,12 @@ export const routineService = {
       return true;
     });
 
-    // --- Adaptive Adjustments based on Check-In Biometrics ---
+    // --- Adaptive Adjustments based on Daily Check-In Biometrics ---
     let feedback = '';
     let status: DailyRoutine['overallStatus'] = 'normal';
     
-    // Available Time bounds mapping (Minutes capacity)
     const timeLimitVal = checkIn ? checkIn.availableTime : initialAvailable;
-    let maxMinutesAllowed = 240; // Default: 'more_120'
+    let maxMinutesAllowed = 240;
     if (timeLimitVal === 'less_30') maxMinutesAllowed = 30;
     else if (timeLimitVal === '30_60') maxMinutesAllowed = 60;
     else if (timeLimitVal === '60_120') maxMinutesAllowed = 120;
@@ -288,14 +184,16 @@ export const routineService = {
       return 0;
     });
 
-    // Adjust individual tasks depending on biometrics
+    // Adjust tasks dynamically based on biometrics
     if (isStressedOrTired || isLowEnergy) {
       status = 'simplified';
       
-      // 1. Keep only high-priority tasks, drop optional low-priority tasks
-      uniqueTasks = uniqueTasks.filter(t => t.priority === 'high' || t.mandatory || t.id.includes('water'));
+      // 1. Keep high priority or mandatory tasks
+      if (uniqueTasks.length > 2) {
+        uniqueTasks = uniqueTasks.filter((t, i) => t.priority === 'high' || t.mandatory || i === 0);
+      }
       
-      // 2. Reduce durations by 50% (min 5m)
+      // 2. Reduce duration by 50%
       uniqueTasks = uniqueTasks.map(t => {
         const orig = t.duration;
         const reduced = Math.max(5, Math.round(orig * 0.5));
@@ -306,10 +204,10 @@ export const routineService = {
         };
       });
 
-      // 3. Add a recovery task
+      // 3. Add recovery rest break
       uniqueTasks.push({
         id: 'task_recovery_block',
-        label: isStressedOrTired ? 'Self-care breathing break & stretch' : 'Energy recovery nap / recovery block',
+        label: isStressedOrTired ? 'Mindful recovery & breathing break' : 'Physical rest & energy recharge block',
         time: afternoonTime,
         category: 'wellness',
         duration: 15,
@@ -319,32 +217,20 @@ export const routineService = {
         mandatory: true
       });
 
-      feedback = `Because you selected low energy (${energyVal}/10) or reported feeling ${moodVal.toLowerCase()}, your workload has been simplified: task quantities are reduced, coding/heavy tasks are shortened, and a recovery wellness break has been scheduled to safeguard health parameters.`;
+      feedback = `Because you reported low energy (${energyVal}/10) or feeling ${moodVal.toLowerCase()}, your workload has been simplified: task durations were reduced and a mindful rest break was scheduled.`;
     } else if (energyVal >= 8) {
       status = 'excellent';
-      // Append an optional bonus task
-      uniqueTasks.push({
-        id: 'task_bonus_target',
-        label: '🚀 Bonus Vector: Review system design cheat sheet',
-        time: eveningTime,
-        category: 'learning',
-        duration: 30,
-        priority: 'low',
-        completed: false,
-        skipped: false,
-        mandatory: false
-      });
-      feedback = `Energy indices are optimal (${energyVal}/10)! High-cognitive parameters unlocked. A bonus career mastery task has been suggested (optional). Keep up the great velocity.`;
+      feedback = `High energy detected (${energyVal}/10)! All scheduled daily habit and routine blocks are primed for maximum consistency.`;
     } else {
-      feedback = 'Routine fully synchronized. Normal scheduling vectors applied based on goals, wake-up slots, and target parameters.';
+      feedback = 'Routine scheduled. Normal parameters applied based on your habits and wake/sleep windows.';
     }
 
-    // Apply strict available time budgets constraint
+    // Apply available time budget constraints
     let totalScheduledMin = 0;
     const finalTasks: RoutineTask[] = [];
     
     for (const t of uniqueTasks) {
-      if (totalScheduledMin + t.duration <= maxMinutesAllowed || t.id.includes('water') || t.id.includes('recovery')) {
+      if (totalScheduledMin + t.duration <= maxMinutesAllowed || t.mandatory || t.id.includes('recovery')) {
         finalTasks.push(t);
         totalScheduledMin += t.duration;
       }
@@ -352,7 +238,7 @@ export const routineService = {
 
     if (maxMinutesAllowed < 120 && feedback.indexOf('simplified') === -1) {
       status = 'simplified';
-      feedback = `Time limits restricted today (free: ${maxMinutesAllowed} mins). Routine filtered: keeping only primary priority goals tasks to respect available time constraints.`;
+      feedback = `Free time today is restricted (${maxMinutesAllowed} mins). Routine filtered to prioritize essential habits.`;
     }
 
     return {
@@ -367,19 +253,17 @@ export const routineService = {
   // Rule-based diagnostic insights
   getSmartInsights: (data: LifeOSData, targetDate: string): string[] => {
     const insights: string[] = [];
-    
-    // Calculate completions statistics
     const routines = data.dailyRoutines || {};
     const dates = Object.keys(routines).sort();
     
-    if (dates.length === 0) {
+    if (dates.length === 0 || !data.habits || data.habits.length === 0) {
       return [
-        "Welcome! Complete your daily check-in to compile your first smart adaptive daily routine list.",
-        "💡 Rule-based target: Water intake is logged. Drink another 1.5L to compound health points."
+        "Welcome! Add your core daily habits to build your personalized tracking routine.",
+        "💡 Consistency Tip: Scheduled habits with real reminders build 3x stronger streaks."
       ];
     }
 
-    // 1. Analyze 7 days consistency
+    // 1. Analyze weekly completion rate
     let totalTasksCount = 0;
     let completedTasksCount = 0;
     
@@ -392,32 +276,26 @@ export const routineService = {
     });
 
     const completionRate = totalTasksCount > 0 
-      ? Math.round((completedTasksCount / totalTasksCount) * 100)
+      ? Math.round((completedTasksCount / totalTasksCount) * 100) 
       : 0;
 
     if (completionRate >= 80) {
-      insights.push(`🔥 Completion index is ${completionRate}% this week! Your Digital Twin consistency indices are operating at maximum velocity.`);
+      insights.push(`🔥 Completion rate is ${completionRate}% this week! Your routine consistency is operating at peak momentum.`);
     } else if (completionRate > 0 && completionRate < 50) {
-      insights.push(`⚠️ Routine completion is currently at ${completionRate}% this week. We recommend checking 'Simplified' templates on low-energy check-ins to rebuild streaks.`);
+      insights.push(`⚠️ Routine completion is currently at ${completionRate}% this week. Try checking in as 'Simplified' on low-energy days to protect your streaks.`);
     } else if (totalTasksCount > 0) {
-      insights.push(`📈 Consistency check: You completed ${completedTasksCount}/${totalTasksCount} tasks (${completionRate}%) this week. Stable progress.`);
+      insights.push(`📈 Weekly progress: You completed ${completedTasksCount}/${totalTasksCount} scheduled items (${completionRate}%). Keep building momentum.`);
     }
 
-    // 2. Analyze skip reasons / long tasks skips
-    let longTasksCount = 0;
-    let longTasksSkipped = 0;
-    
-    Object.values(routines).forEach(r => {
-      r.tasks.forEach(t => {
-        if (t.duration >= 60) {
-          longTasksCount++;
-          if (t.skipped) longTasksSkipped++;
-        }
-      });
+    // 2. Analyze dominant habit category
+    const categoryCounts: Record<string, number> = {};
+    data.habits.forEach(h => {
+      categoryCounts[h.category] = (categoryCounts[h.category] || 0) + 1;
     });
-
-    if (longTasksCount > 2 && (longTasksSkipped / longTasksCount) > 0.4) {
-      insights.push("💡 Optimization diagnostic: You frequently skip coding/study sessions longer than 60 minutes. Try dividing long blocks into two shorter 30-minute sessions.");
+    const topCat = Object.entries(categoryCounts).sort((a, b) => b[1] - a[1])[0];
+    if (topCat) {
+      const catName = topCat[0].charAt(0).toUpperCase() + topCat[0].slice(1);
+      insights.push(`⚡ Category Focus: Your daily routine is strongest in ${catName} habits (${topCat[1]} active).`);
     }
 
     // 3. Time preference analyzer
@@ -434,16 +312,14 @@ export const routineService = {
       });
     });
 
-    if (morningCompletions > eveningCompletions + 3) {
-      insights.push("⚡ Learning patterns analyze: Your task completion rate spikes in morning slots. We have aligned SDE placement targets to early slots.");
-    } else if (eveningCompletions > morningCompletions + 3) {
-      insights.push("🌙 Behavioral patterns analyze: You usually complete high-concentration study blocks in the evening. Workloads are scheduled to peak at 6:00 PM.");
+    if (morningCompletions > eveningCompletions + 2) {
+      insights.push("⚡ Routine Pattern: Your completion rate peaks in morning slots. Early execution protects against afternoon fatigue.");
+    } else if (eveningCompletions > morningCompletions + 2) {
+      insights.push("🌙 Routine Pattern: You execute high-focus blocks consistently in the evening. Keep your evening block protected.");
     }
 
-    // Fallback default suggestions
     if (insights.length < 2) {
-      insights.push("💡 Consistency Tip: Logging water intake immediately after waking up keeps your health score stabilized.");
-      insights.push("💡 Growth Tip: Connect your OpenAI API key in Settings to trigger clinical life coach summaries.");
+      insights.push("💡 Tip: Regular daily check-ins calibrate your plan when energy or free time shifts.");
     }
 
     return insights;

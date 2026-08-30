@@ -49,9 +49,9 @@ export const AICoach: React.FC<AICoachProps> = ({ data, awardXp }) => {
   // Fetch coach overview parameters on load
   useEffect(() => {
     const fetchCoachReport = async () => {
-      const apiKey = dbService.getOpenAiKey();
+      const aiConfig = dbService.getActiveAiConfig();
       try {
-        const report = await aiService.getLifeCoachBrief(data, apiKey);
+        const report = await aiService.getLifeCoachBrief(data, aiConfig.key);
         setBurnoutRisk(report.burnoutRisk);
         setBurnoutReason(report.burnoutReason);
         setOpportunities(report.opportunities);
@@ -74,12 +74,12 @@ export const AICoach: React.FC<AICoachProps> = ({ data, awardXp }) => {
 
     // Simulate AI thinking and response
     try {
-      const apiKey = dbService.getOpenAiKey();
+      const aiConfig = dbService.getActiveAiConfig();
       let coachText = '';
       
-      if (apiKey) {
+      if (aiConfig.key) {
         const systemPrompt = `You are a clinical, analytical LifeOS digital twin life coach. Review their request based on their profiles: ${JSON.stringify(account?.onboarding)} and active trackers. Provide a concise, action-focused 2-paragraph response containing markup formatting.`;
-        coachText = await aiService.callOpenAi(systemPrompt, text, apiKey);
+        coachText = await aiService.callAi(systemPrompt, text, aiConfig);
       } else {
         // High fidelity local mock diagnostics
         await new Promise(resolve => setTimeout(resolve, 1000));
@@ -211,9 +211,9 @@ export const AICoach: React.FC<AICoachProps> = ({ data, awardXp }) => {
                 <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Real-time telemetry sync: Online</span>
               </div>
             </div>
-            {dbService.getOpenAiKey() ? (
+            {dbService.getActiveAiConfig().key ? (
               <span className="pill" style={{ background: 'rgba(16,185,129,0.12)', color: 'var(--success)', fontSize: '0.7rem' }}>
-                Real AI Mode
+                Real AI ({dbService.getActiveAiConfig().provider === 'gemini' ? 'Gemini' : 'OpenAI'})
               </span>
             ) : (
               <span className="pill" style={{ background: 'rgba(59,130,246,0.12)', color: 'var(--primary)', fontSize: '0.7rem' }}>

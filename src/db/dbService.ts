@@ -9,6 +9,7 @@ export interface OnboardingData {
     country: string;
     language: string;
     occupation: string;
+    persona?: string;
     education: string;
     availableTime?: 'less_30' | '30_60' | '60_120' | 'more_120';
     wakeUpTime?: string;
@@ -49,6 +50,8 @@ export interface OnboardingData {
   };
 }
 
+export type AIProvider = 'openai' | 'gemini';
+
 export interface UserAccount {
   email: string;
   passwordHash: string; // Stored in plain text for this local prototype
@@ -56,6 +59,8 @@ export interface UserAccount {
   onboarding?: OnboardingData;
   data: LifeOSData;
   openAiKey?: string;
+  geminiKey?: string;
+  aiProvider?: AIProvider;
 }
 
 const USERS_KEY = 'lifeos_users_db';
@@ -63,13 +68,14 @@ const SESSION_KEY = 'lifeos_active_session';
 
 // Load all registered users from local storage with Kanimozhi seed default
 export const getAllUsers = (): { [email: string]: UserAccount } => {
+  if (typeof localStorage === 'undefined') return {};
   const data = localStorage.getItem(USERS_KEY);
   
   const getKanimozhiSeed = (): UserAccount => {
     return {
       email: 'kanimozhi.twin@gmail.com',
       name: 'Kanimozhi',
-      passwordHash: hashPassword('password'),
+      passwordHash: '861eeec7f150c07080f06a479936b53c1193076431aee7f894543fc87e99d0b3', // SHA-256 salted hash of 'password'
       data: getInitialData('kanimozhi.twin@gmail.com', 'Kanimozhi'),
       onboarding: {
         personal: { 
@@ -84,19 +90,19 @@ export const getAllUsers = (): { [email: string]: UserAccount } => {
           sleepTime: '11:00 PM'
         },
         goals: {
-          career: 'Secure full-time FAANG Software Engineer (SDE-1) position',
-          learning: 'Master machine learning and advanced system design principles',
-          health: 'Improve cardiovascular endurance and run 10k sub-50',
+          career: 'Master daily productivity and routine consistency',
+          learning: 'Daily 45-minute focused skill learning block',
+          health: 'Improve cardiovascular endurance and run 10k',
           financial: 'Build an emergency capital vault of ₹100,000 and invest in index assets',
           personal: 'Develop consistent daily mindfulness and log reflections regularly'
         },
         health: { height: 165, weight: 60, activityLevel: 'moderate', sleepSchedule: '11:00 PM - 6:30 AM', foodPreference: 'High Protein Vegetarian', allergies: 'None' },
         finance: { monthlyIncome: 35000, monthlyExpenses: 12000, savingsTarget: 15000, investmentExperience: 'beginner' },
         learning: {
-          interests: ['Computer Science', 'System Design', 'AI & Machine Learning'],
-          skills: ['React.js', 'Data Structures', 'JavaScript'],
-          currentTopics: ['Leetcode Recursion', 'TypeScript Generics'],
-          targetSkills: ['System Design', 'ML modeling', 'Python Advanced'],
+          interests: ['Personal Growth', 'Skill Building'],
+          skills: ['Daily Execution', 'Consistency'],
+          currentTopics: ['Habit Psychology', 'Focus Techniques'],
+          targetSkills: ['Deep Work', 'Time Management'],
           learningStyle: 'visual'
         }
       }
@@ -124,11 +130,23 @@ export const getAllUsers = (): { [email: string]: UserAccount } => {
 
 // Save users database
 export const saveAllUsers = (users: { [email: string]: UserAccount }) => {
-  localStorage.setItem(USERS_KEY, JSON.stringify(users));
+  if (typeof localStorage !== 'undefined') {
+    localStorage.setItem(USERS_KEY, JSON.stringify(users));
+  }
 };
 
-// Password Hashing Utility
-export const hashPassword = (password: string): string => {
+const DEFAULT_SALT = 'lifeos_salt_v1_';
+
+// Cryptographic Password Hashing using Web Crypto API (SHA-256 + Salt)
+export const hashPassword = async (password: string, salt: string = DEFAULT_SALT): Promise<string> => {
+  if (typeof crypto !== 'undefined' && crypto.subtle) {
+    const enc = new TextEncoder();
+    const data = enc.encode(salt + password);
+    const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+    const hashArray = Array.from(new Uint8Array(hashBuffer));
+    return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+  // Fallback checksum if subtle crypto is unavailable
   let hash = 0;
   for (let i = 0; i < password.length; i++) {
     const char = password.charCodeAt(i);
@@ -141,17 +159,19 @@ export const hashPassword = (password: string): string => {
 // Authentication services
 export const dbService = {
   // Row Level Security check
-  enforceRLS: (email: string) => {
+  enforceRLS: (email: string): boolean => {
     const activeSession = dbService.getActiveUserEmail();
     if (!activeSession) {
-      throw new Error("RLS Violation: Attempted to query database without an active session.");
+      return false;
     }
     if (activeSession.toLowerCase().trim() !== email.toLowerCase().trim()) {
-      throw new Error(`RLS Violation: Unauthorized database access. Active session '${activeSession}' does not match target resource owner '${email}'.`);
+      console.warn(`RLS Warning: Active session '${activeSession}' does not match target '${email}'.`);
+      return false;
     }
+    return true;
   },
 
-  signUp: (email: string, name: string, passwordRaw: string): { success: boolean; error?: string } => {
+  signUp: async (email: string, name: string, passwordRaw: string): Promise<{ success: boolean; error?: string }> => {
     const users = getAllUsers();
     const cleanEmail = email.toLowerCase().trim();
     
@@ -161,11 +181,12 @@ export const dbService = {
 
     // Initialize mock data structure for user
     const initialData = getInitialData(cleanEmail, name);
+    const passwordHash = await hashPassword(passwordRaw);
 
     users[cleanEmail] = {
       email: cleanEmail,
       name,
-      passwordHash: hashPassword(passwordRaw),
+      passwordHash,
       data: initialData
     };
 
@@ -176,13 +197,36 @@ export const dbService = {
     return { success: true };
   },
 
-  login: (email: string, passwordRaw: string): { success: boolean; error?: string } => {
+  login: async (email: string, passwordRaw: string): Promise<{ success: boolean; error?: string }> => {
     const users = getAllUsers();
     const cleanEmail = email.toLowerCase().trim();
     const user = users[cleanEmail];
 
-    if (!user || user.passwordHash !== hashPassword(passwordRaw)) {
+    if (!user) {
       return { success: false, error: 'Invalid email or password.' };
+    }
+
+    const hashedInput = await hashPassword(passwordRaw);
+
+    // Fallback legacy checksum for migration
+    const legacyChecksum = (pwd: string) => {
+      let hash = 0;
+      for (let i = 0; i < pwd.length; i++) {
+        const char = pwd.charCodeAt(i);
+        hash = (hash << 5) - hash + char;
+        hash = hash & hash;
+      }
+      return hash.toString(16);
+    };
+
+    if (user.passwordHash !== hashedInput && user.passwordHash !== legacyChecksum(passwordRaw) && user.passwordHash !== passwordRaw) {
+      return { success: false, error: 'Invalid email or password.' };
+    }
+
+    // Transparently upgrade legacy hash to modern salted SHA-256
+    if (user.passwordHash !== hashedInput) {
+      user.passwordHash = hashedInput;
+      saveAllUsers(users);
     }
 
     localStorage.setItem(SESSION_KEY, cleanEmail);
@@ -209,17 +253,20 @@ export const dbService = {
   },
 
   logout: () => {
-    localStorage.removeItem(SESSION_KEY);
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(SESSION_KEY);
+    }
   },
 
   getActiveUserEmail: (): string | null => {
+    if (typeof localStorage === 'undefined') return null;
     return localStorage.getItem(SESSION_KEY);
   },
 
   getCurrentUserAccount: (): UserAccount | null => {
     const email = dbService.getActiveUserEmail();
     if (!email) return null;
-    dbService.enforceRLS(email);
+    if (!dbService.enforceRLS(email)) return null;
     const users = getAllUsers();
     const account = users[email.toLowerCase().trim()] || null;
     if (account && account.data && !account.data.userId) {
@@ -231,12 +278,13 @@ export const dbService = {
   updateCurrentUserData: (data: LifeOSData) => {
     const email = dbService.getActiveUserEmail();
     if (!email) return;
-    dbService.enforceRLS(email);
+    if (!dbService.enforceRLS(email)) return;
     
     const cleanEmail = email.toLowerCase().trim();
     const cleanUserId = (data.userId || email).toLowerCase().trim();
     if (cleanUserId !== cleanEmail) {
-      throw new Error("RLS Violation: Cannot update data belonging to another user ID.");
+      console.warn("RLS Warning: Cannot update data belonging to another user ID.");
+      return;
     }
     
     if (!data.userId) {
@@ -255,7 +303,7 @@ export const dbService = {
   saveOnboarding: (onboarding: OnboardingData) => {
     const email = dbService.getActiveUserEmail();
     if (!email) return;
-    dbService.enforceRLS(email);
+    if (!dbService.enforceRLS(email)) return;
     
     const users = getAllUsers();
     const cleanEmail = email.toLowerCase().trim();
@@ -267,66 +315,24 @@ export const dbService = {
       const userData = userAccount.data;
       userData.user.name = userAccount.name;
       
-      // Update Goals based on onboarding inputs
-      userData.goals = [
-        {
-          id: 'g_career_onboard',
-          label: onboarding.goals.career || 'Achieve target career benchmarks',
-          category: 'career',
-          progress: 10,
-          targetDate: new Date(Date.now() + 180 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-          successProbability: 75,
-          nextSteps: ['Define milestone timeline', 'Identify primary skill requirements'],
-          milestones: [{ id: 'mc1', label: 'Draft action framework', completed: true }]
-        },
-        {
-          id: 'g_learning_onboard',
-          label: `Learn: ${onboarding.learning.currentTopics.join(', ') || 'Target skills'}`,
-          category: 'learning',
-          progress: 5,
-          targetDate: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-          successProbability: 80,
-          nextSteps: ['Search free learning channels', 'Schedule weekly practice sessions'],
-          milestones: [{ id: 'ml1', label: 'Begin introductory roadmap', completed: false }]
-        },
-        {
-          id: 'g_health_onboard',
-          label: onboarding.goals.health || 'Optimize health metrics',
-          category: 'fitness',
-          progress: 20,
-          targetDate: new Date(Date.now() + 120 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-          successProbability: 85,
-          nextSteps: ['Establish workout frequency', 'Monitor dietary macro splits'],
-          milestones: [{ id: 'mh1', label: 'Log base metrics', completed: true }]
-        },
-        {
-          id: 'g_finance_onboard',
-          label: `Save ₹${onboarding.finance.savingsTarget.toLocaleString()} (Target)`,
-          category: 'finance',
-          progress: 0,
-          targetDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-          successProbability: 70,
-          nextSteps: ['Audit daily discretionary expenses', 'Connect sandbox banking parameters'],
-          milestones: [{ id: 'mf1', label: 'Set up savings vault', completed: false }]
-        }
-      ];
-
-      // Update Health habits based on onboarding height/weight/sleep
-      userData.habits = [
-        { id: 'h_water', label: 'Drink 3L Hydration', category: 'health', frequency: 'daily', streak: 3, bestStreak: 5, history: [], riskLevel: 'low' },
-        { id: 'h_sleep', label: `Sleep: ${onboarding.health.sleepSchedule}`, category: 'health', frequency: 'daily', streak: 2, bestStreak: 4, history: [], riskLevel: 'low' },
-        { id: 'h_workout', label: `Activity Block (${onboarding.health.activityLevel})`, category: 'health', frequency: 'daily', streak: 1, bestStreak: 3, history: [], riskLevel: 'medium' },
-        { id: 'h_finance_log', label: 'Log all expenses', category: 'finance', frequency: 'daily', streak: 4, bestStreak: 8, history: [], riskLevel: 'low' }
-      ];
-
-      // Add target topics to skills array
-      userData.skills = onboarding.learning.targetSkills.map((s, idx) => ({
-        id: `s_onboard_${idx}`,
-        label: s,
-        level: 1,
-        xp: 10,
-        category: onboarding.learning.interests[0] || 'Core Domain'
-      }));
+      // Update Goals based on onboarding inputs if user entered a custom goal.
+      // Only seed a goal if the user currently has ZERO goals (fresh account from initial
+      // onboarding). This prevents saveOnboarding from destroying goals that were added
+      // after onboarding (e.g. when the user updates their language preference in Settings).
+      if (onboarding.goals?.career && onboarding.goals.career.trim() && userData.goals.length === 0) {
+        userData.goals = [
+          {
+            id: `g_${Date.now()}`,
+            label: onboarding.goals.career.trim(),
+            category: 'career',
+            progress: 10,
+            targetDate: new Date(Date.now() + 180 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+            successProbability: 80,
+            nextSteps: ['Maintain daily habit consistency', 'Track weekly milestones'],
+            milestones: [{ id: 'mc1', label: 'Launch daily routine tracker', completed: true }]
+          }
+        ];
+      }
 
       userAccount.data = userData;
       saveAllUsers(users);
@@ -336,7 +342,7 @@ export const dbService = {
   getOpenAiKey: (): string | undefined => {
     const email = dbService.getActiveUserEmail();
     if (!email) return undefined;
-    dbService.enforceRLS(email);
+    if (!dbService.enforceRLS(email)) return undefined;
     const users = getAllUsers();
     return users[email.toLowerCase().trim()]?.openAiKey;
   },
@@ -344,20 +350,86 @@ export const dbService = {
   setOpenAiKey: (key: string) => {
     const email = dbService.getActiveUserEmail();
     if (!email) return;
-    dbService.enforceRLS(email);
+    if (!dbService.enforceRLS(email)) return;
     const users = getAllUsers();
     const cleanEmail = email.toLowerCase().trim();
     if (users[cleanEmail]) {
-      users[email].openAiKey = key;
+      users[cleanEmail].openAiKey = key;
       saveAllUsers(users);
     }
   },
 
-  resetPassword: (email: string, passwordRaw: string): boolean => {
+  getGeminiKey: (): string | undefined => {
+    const email = dbService.getActiveUserEmail();
+    if (!email) return undefined;
+    if (!dbService.enforceRLS(email)) return undefined;
+    const users = getAllUsers();
+    return users[email.toLowerCase().trim()]?.geminiKey;
+  },
+
+  setGeminiKey: (key: string) => {
+    const email = dbService.getActiveUserEmail();
+    if (!email) return;
+    if (!dbService.enforceRLS(email)) return;
     const users = getAllUsers();
     const cleanEmail = email.toLowerCase().trim();
     if (users[cleanEmail]) {
-      users[cleanEmail].passwordHash = hashPassword(passwordRaw);
+      users[cleanEmail].geminiKey = key;
+      saveAllUsers(users);
+    }
+  },
+
+  getAiProvider: (): AIProvider => {
+    const email = dbService.getActiveUserEmail();
+    if (!email) return 'gemini';
+    const users = getAllUsers();
+    const user = users[email.toLowerCase().trim()];
+    if (user?.aiProvider) return user.aiProvider;
+    // Default to whichever key is configured
+    if (user?.geminiKey && !user?.openAiKey) return 'gemini';
+    if (user?.openAiKey && !user?.geminiKey) return 'openai';
+    return 'gemini'; // Free tier Google Gemini default
+  },
+
+  setAiProvider: (provider: AIProvider) => {
+    const email = dbService.getActiveUserEmail();
+    if (!email) return;
+    if (!dbService.enforceRLS(email)) return;
+    const users = getAllUsers();
+    const cleanEmail = email.toLowerCase().trim();
+    if (users[cleanEmail]) {
+      users[cleanEmail].aiProvider = provider;
+      saveAllUsers(users);
+    }
+  },
+
+  getActiveAiConfig: (): { provider: AIProvider; key: string } => {
+    const provider = dbService.getAiProvider();
+    const openKey = dbService.getOpenAiKey() || '';
+    const geminiKey = dbService.getGeminiKey() || '';
+
+    let activeKey = provider === 'gemini' ? geminiKey : openKey;
+    let activeProvider = provider;
+
+    // If active selected provider has no key, fallback to alternative if it has one
+    if (!activeKey) {
+      if (provider === 'gemini' && openKey) {
+        activeProvider = 'openai';
+        activeKey = openKey;
+      } else if (provider === 'openai' && geminiKey) {
+        activeProvider = 'gemini';
+        activeKey = geminiKey;
+      }
+    }
+
+    return { provider: activeProvider, key: activeKey };
+  },
+
+  resetPassword: async (email: string, passwordRaw: string): Promise<boolean> => {
+    const users = getAllUsers();
+    const cleanEmail = email.toLowerCase().trim();
+    if (users[cleanEmail]) {
+      users[cleanEmail].passwordHash = await hashPassword(passwordRaw);
       saveAllUsers(users);
       return true;
     }
@@ -366,7 +438,7 @@ export const dbService = {
 
   resetUserData: (email: string, cleanData: LifeOSData) => {
     const cleanEmail = email.toLowerCase().trim();
-    dbService.enforceRLS(cleanEmail);
+    if (!dbService.enforceRLS(cleanEmail)) return;
     const users = getAllUsers();
     if (users[cleanEmail]) {
       users[cleanEmail].data = cleanData;
@@ -375,3 +447,16 @@ export const dbService = {
     }
   }
 };
+
+export const isStudentPersona = (account?: UserAccount | null, data?: LifeOSData | null): boolean => {
+  const p = account?.onboarding?.personal?.persona?.toLowerCase();
+  const occ = account?.onboarding?.personal?.occupation?.toLowerCase();
+  const role = data?.user?.role?.toLowerCase();
+  return (
+    p === 'student' ||
+    occ === 'student' ||
+    (occ ? occ.includes('student') : false) ||
+    role === 'student'
+  );
+};
+

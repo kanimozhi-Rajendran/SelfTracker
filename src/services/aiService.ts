@@ -1,4 +1,5 @@
-// AI Core Service with OpenAI API connection & local fallback engine
+// AI Core Service with OpenAI & Google Gemini (Free Tier) API connection & local fallback engine
+import { dbService } from '../db/dbService';
 
 export interface LearningResource {
   title: string;
@@ -86,6 +87,102 @@ export const aiService = {
     }
   },
 
+  // Gemini 2.5 Flash Free Tier Caller
+  callGemini: async (systemPrompt: string, userPrompt: string, apiKey: string): Promise<string> => {
+    const cleanKey = apiKey.trim();
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(cleanKey)}`;
+
+    const combinedText = systemPrompt
+      ? `${systemPrompt}\n\nUser Request:\n${userPrompt}`
+      : userPrompt;
+
+    const payload = {
+      contents: [
+        {
+          role: 'user',
+          parts: [{ text: combinedText }]
+        }
+      ],
+      generationConfig: {
+        temperature: 0.7
+      }
+    };
+
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(payload)
+      });
+
+      if (!response.ok) {
+        if (response.status === 429) {
+          throw new Error('RATE_LIMIT: Gemini free-tier rate limit reached. Please wait a minute and try again.');
+        }
+        if (response.status === 400 || response.status === 403) {
+          throw new Error(`AUTH_ERROR: Invalid Gemini API key (${response.statusText}). Please check your key in Settings.`);
+        }
+        throw new Error(`Gemini API error (${response.status}): ${response.statusText}`);
+      }
+
+      const resJson = await response.json();
+      const rawText = resJson.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      return aiService.stripMarkdownJson(rawText);
+    } catch (e) {
+      if (e instanceof Error && (e.message.startsWith('RATE_LIMIT') || e.message.startsWith('AUTH_ERROR'))) {
+        throw e;
+      }
+      console.error("Gemini API call failed:", e);
+      throw e;
+    }
+  },
+
+  stripMarkdownJson: (text: string): string => {
+    let trimmed = text.trim();
+    if (trimmed.startsWith('```json')) {
+      trimmed = trimmed.replace(/^```json\s*/i, '').replace(/\s*```$/, '');
+    } else if (trimmed.startsWith('```')) {
+      trimmed = trimmed.replace(/^```\s*/, '').replace(/\s*```$/, '');
+    }
+    return trimmed.trim();
+  },
+
+  // Unified Multi-Provider Caller (OpenAI & Google Gemini)
+  callAi: async (systemPrompt: string, userPrompt: string, config?: string | { provider?: 'openai' | 'gemini'; key?: string }): Promise<string> => {
+    let provider: 'openai' | 'gemini' = 'gemini';
+    let key = '';
+
+    if (typeof config === 'string' && config.trim()) {
+      key = config.trim();
+      if (key.startsWith('AIzaSy')) {
+        provider = 'gemini';
+      } else {
+        const active = dbService.getActiveAiConfig();
+        provider = active.key === key ? active.provider : (key.startsWith('sk-') ? 'openai' : active.provider);
+      }
+    } else if (config && typeof config === 'object') {
+      provider = config.provider || 'gemini';
+      key = config.key || '';
+    } else {
+      const active = dbService.getActiveAiConfig();
+      provider = active.provider;
+      key = active.key;
+    }
+
+    if (!key) {
+      throw new Error('NO_API_KEY');
+    }
+
+    if (provider === 'gemini') {
+      return aiService.callGemini(systemPrompt, userPrompt, key);
+    } else {
+      const res = await aiService.callOpenAi(systemPrompt, userPrompt, key);
+      return aiService.stripMarkdownJson(res);
+    }
+  },
+
   // 1. AI Learning Hub: Roadmap & Resources
   getLearningHub: async (topic: string, apiKey?: string): Promise<{
     overview: string;
@@ -110,7 +207,7 @@ export const aiService = {
       Generate at least 5 free high-quality educational resources.`;
       
       try {
-        const responseText = await aiService.callOpenAi(systemPrompt, `Topic: ${cleanTopic}`, apiKey);
+        const responseText = await aiService.callAi(systemPrompt, `Topic: ${cleanTopic}`, apiKey);
         return JSON.parse(responseText);
       } catch (e) {
         // Fall back to local
@@ -221,7 +318,7 @@ export const aiService = {
       ]`;
 
       try {
-        const responseText = await aiService.callOpenAi(systemPrompt, `Topic: ${topic}, Difficulty: ${difficulty}`, apiKey);
+        const responseText = await aiService.callAi(systemPrompt, `Topic: ${topic}, Difficulty: ${difficulty}`, apiKey);
         return JSON.parse(responseText);
       } catch (e) {
         // fall back
@@ -288,7 +385,7 @@ export const aiService = {
       }`;
 
       try {
-        const responseText = await aiService.callOpenAi(systemPrompt, `Meal Description: ${mealDescription}, Photo uploaded: ${hasPhoto}`, apiKey);
+        const responseText = await aiService.callAi(systemPrompt, `Meal Description: ${mealDescription}, Photo uploaded: ${hasPhoto}`, apiKey);
         return JSON.parse(responseText);
       } catch (e) {
         // fall back
@@ -363,7 +460,7 @@ export const aiService = {
       }`;
 
       try {
-        const responseText = await aiService.callOpenAi(systemPrompt, `User financial logs: ${JSON.stringify(userData)}`, apiKey);
+        const responseText = await aiService.callAi(systemPrompt, `User financial logs: ${JSON.stringify(userData)}`, apiKey);
         return JSON.parse(responseText);
       } catch (e) {
         // fall back
@@ -401,7 +498,7 @@ export const aiService = {
       }`;
 
       try {
-        const responseText = await aiService.callOpenAi(systemPrompt, `User profile: ${JSON.stringify(userData)}`, apiKey);
+        const responseText = await aiService.callAi(systemPrompt, `User profile: ${JSON.stringify(userData)}`, apiKey);
         return JSON.parse(responseText);
       } catch (e) {
         // fall back
@@ -464,5 +561,108 @@ export const aiService = {
       completionProbability: Math.min(98, Math.round(70 + (years * 8))),
       report: `Simulation matrix reveals positive velocity parameters. Continuing dynamic study structures triggers level 9+ polymath capabilities in ${years} year(s). Cash compounding forecasts ₹${Math.round(futureSavings).toLocaleString()} in reserves. Sleep and cardiovascular routines remain vital to safeguard systemic health indices.`
     };
+  },
+
+  // 6. Student Study Mode: AI-generated Study Guide
+  generateStudyGuide: async (subjectName: string, configOrKey?: string | { provider?: 'openai' | 'gemini'; key?: string }): Promise<{
+    summary: string;
+    keyConcepts: string[];
+    studyTips: string[];
+  }> => {
+    const cleanSubject = subjectName.trim();
+    let hasKey = false;
+    if (typeof configOrKey === 'string' && configOrKey.trim()) {
+      hasKey = true;
+    } else if (typeof configOrKey === 'object' && configOrKey?.key) {
+      hasKey = true;
+    } else {
+      hasKey = Boolean(dbService.getActiveAiConfig().key);
+    }
+
+    if (hasKey) {
+      const systemPrompt = `You are a world-class academic tutor and curriculum strategist. Generate a high-yield study guide for the subject or topic: "${cleanSubject}".
+      Respond ONLY with a valid JSON object matching this schema:
+      {
+        "summary": "2-3 sentence overview of ${cleanSubject} and why mastering it is critical",
+        "keyConcepts": ["3-5 core principles, formulas, mechanisms, or rules specific to ${cleanSubject}"],
+        "studyTips": ["3-4 high-yield revision methods, mnemonics, or exam strategies specific to ${cleanSubject}"]
+      }`;
+      try {
+        const responseText = await aiService.callAi(systemPrompt, `Generate study guide for: ${cleanSubject}`, configOrKey);
+        return JSON.parse(responseText);
+      } catch (e) {
+        console.warn("AI study guide generation failed, falling back to local synthesis", e);
+      }
+    }
+
+    // High fidelity topic-tailored fallback
+    return {
+      summary: `Comprehensive academic study blueprint for ${cleanSubject}. Focus on consolidating fundamental definitions, identifying core theorem/mechanism interactions, and testing application recall for exam mastery.`,
+      keyConcepts: [
+        `Foundational principles, core axioms, and terminology of ${cleanSubject}`,
+        `Primary functional mechanisms, equations, or structural laws`,
+        `Comparative analysis, derivations, and common problem models`,
+        `High-frequency exam topics and critical misconceptions in ${cleanSubject}`
+      ],
+      studyTips: [
+        `Draw a 1-page visual concept map or flow diagram mapping ${cleanSubject} concepts`,
+        `Use the Feynman Technique: explain each core section out loud without checking notes`,
+        `Solve 3 to 5 timed practice problems or past exam questions under test conditions`,
+        `Schedule spaced repetition intervals (1 day, 3 days, 1 week) to cement long-term memory`
+      ]
+    };
+  },
+
+  // 7. Student Study Mode: AI-generated Subject Quiz (Unlimited & Custom)
+  generateSubjectQuiz: async (subjectName: string, count: number = 5, configOrKey?: string | { provider?: 'openai' | 'gemini'; key?: string }): Promise<QuizQuestion[]> => {
+    const cleanSubject = subjectName.trim();
+    let keyToCheck = '';
+    if (typeof configOrKey === 'string' && configOrKey.trim()) {
+      keyToCheck = configOrKey.trim();
+    } else if (typeof configOrKey === 'object' && configOrKey?.key) {
+      keyToCheck = configOrKey.key;
+    } else {
+      keyToCheck = dbService.getActiveAiConfig().key;
+    }
+
+    if (!keyToCheck) {
+      throw new Error('NO_API_KEY');
+    }
+
+    const systemPrompt = `You are an academic test designer. Generate exactly ${count} multiple-choice questions (MCQs) testing understanding of the subject "${cleanSubject}".
+    All 4 options must be distinct and plausible.
+    Respond ONLY with a valid JSON array of objects fitting this schema:
+    [
+      {
+        "id": "q1",
+        "type": "mcq",
+        "question": "Question specifically about ${cleanSubject}?",
+        "options": ["Option A", "Option B", "Option C", "Option D"],
+        "correctAnswer": "Exact string matching one of the options",
+        "explanation": "Clear explanation of why this answer is correct"
+      }
+    ]`;
+
+    try {
+      const responseText = await aiService.callAi(systemPrompt, `Subject: ${cleanSubject}, Count: ${count}`, configOrKey);
+      const parsed = JSON.parse(responseText);
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((q: any, idx: number) => ({
+          id: q.id || `q_${idx + 1}`,
+          type: 'mcq' as const,
+          question: q.question,
+          options: q.options || [],
+          correctAnswer: q.correctAnswer,
+          explanation: q.explanation
+        }));
+      }
+      throw new Error('INVALID_QUIZ_FORMAT');
+    } catch (e) {
+      if (e instanceof Error && (e.message.startsWith('RATE_LIMIT') || e.message.startsWith('AUTH_ERROR') || e.message === 'NO_API_KEY')) {
+        throw e;
+      }
+      console.error("AI quiz generation error:", e);
+      throw e;
+    }
   }
 };

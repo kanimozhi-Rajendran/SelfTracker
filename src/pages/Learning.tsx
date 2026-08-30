@@ -148,7 +148,7 @@ export const Learning: React.FC<LearningProps> = ({ data, setData, awardXp }) =>
   const handleSearchHub = async (topicName: string) => {
     setHubLoading(true);
     try {
-      const apiKey = dbService.getOpenAiKey();
+      const apiKey = dbService.getActiveAiConfig().key;
       const res = await aiService.getLearningHub(topicName, apiKey);
       setHubData(res);
     } catch (e) {
@@ -196,7 +196,7 @@ export const Learning: React.FC<LearningProps> = ({ data, setData, awardXp }) =>
     setAnswers({});
     setQuizIndex(0);
     try {
-      const apiKey = dbService.getOpenAiKey();
+      const apiKey = dbService.getActiveAiConfig().key;
       const questions = await aiService.getQuiz(quizTopic, quizDifficulty, apiKey);
       setQuizQuestions(questions);
     } catch (e) {

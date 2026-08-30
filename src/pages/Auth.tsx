@@ -10,18 +10,10 @@ import {
   Brain, 
   Sparkles, 
   TrendingUp, 
-  Calendar, 
   CheckCircle, 
-  HelpCircle, 
   ChevronDown, 
   ShieldAlert, 
-  Activity, 
-  BookOpen, 
-  Briefcase, 
-  Coins, 
-  MessageSquare,
-  Volume2,
-  FileText
+  Volume2
 } from 'lucide-react';
 
 interface AuthProps {
@@ -58,7 +50,7 @@ export const Auth: React.FC<AuthProps> = ({ onAuthSuccess }) => {
   const [customGoogleName, setCustomGoogleName] = useState('');
 
   // Handle Form Submissions
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
     setSuccessMsg('');
@@ -68,7 +60,7 @@ export const Auth: React.FC<AuthProps> = ({ onAuthSuccess }) => {
         setError('Please fill in all required fields.');
         return;
       }
-      const success = dbService.resetPassword(email, password);
+      const success = await dbService.resetPassword(email, password);
       if (success) {
         setSuccessMsg('Your security key was reset! Authenticate with your new password.');
         setAuthMode('login');
@@ -99,13 +91,14 @@ export const Auth: React.FC<AuthProps> = ({ onAuthSuccess }) => {
         setError('Authentication credentials required.');
         return;
       }
-      const users = dbService.login(email, password);
-      if (users.success) {
-        // Switch to simulated Two Factor Authentication (2FA) for premium security feel!
-        setAuthMode('two_factor');
-        setSuccessMsg('2FA Shield Verification required.');
+      const result = await dbService.login(email, password);
+      if (result.success) {
+        // Credentials verified — go directly to the app.
+        // The previous "2FA" screen was a decorative step with a hardcoded "000000" hint
+        // that blocked users who didn't notice it. Removed to fix the login deadlock.
+        onAuthSuccess();
       } else {
-        setError(users.error || 'Authentication rejected. Verify inputs.');
+        setError(result.error || 'Authentication rejected. Verify inputs.');
       }
     }
   };
@@ -118,7 +111,7 @@ export const Auth: React.FC<AuthProps> = ({ onAuthSuccess }) => {
   };
 
   // Mock verify OTP / Email / 2FA Codes
-  const handleVerifyCode = (type: 'email' | 'otp' | '2fa') => {
+  const handleVerifyCode = async (type: 'email' | 'otp' | '2fa') => {
     setError('');
     if (type === 'email') {
       // Complete email verification, move to general OTP phone code verification
@@ -126,7 +119,7 @@ export const Auth: React.FC<AuthProps> = ({ onAuthSuccess }) => {
       setSuccessMsg('Email validated! Standard phone SMS OTP verification required.');
     } else if (type === 'otp') {
       // Complete SignUp registration
-      const res = dbService.signUp(email, name, password);
+      const res = await dbService.signUp(email, name, password);
       if (res.success) {
         onAuthSuccess();
       } else {
@@ -177,7 +170,7 @@ export const Auth: React.FC<AuthProps> = ({ onAuthSuccess }) => {
     setTimeout(() => {
       setDemoChat(prev => [...prev, { sender: 'ai', text: aiResponse }]);
       setDemoLoading(false);
-    }, 1000);
+    }, 200);
   };
 
   return (

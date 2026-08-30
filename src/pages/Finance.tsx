@@ -142,7 +142,7 @@ export const Finance: React.FC<FinanceProps> = ({ data, setData, awardXp }) => {
   const handleGetFinanceAnalysis = async () => {
     setLoadingAdvisor(true);
     try {
-      const apiKey = dbService.getOpenAiKey();
+      const apiKey = dbService.getActiveAiConfig().key;
       const analysis = await aiService.getFinanceAnalysis(data, apiKey);
       setAdvisorReport(analysis);
     } catch (e) {

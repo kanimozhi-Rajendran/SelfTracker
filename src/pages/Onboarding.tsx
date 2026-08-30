@@ -1,146 +1,335 @@
 import React, { useState } from 'react';
 import { dbService } from '../db/dbService';
 import type { OnboardingData } from '../db/dbService';
+import type { RoutineTask, Habit } from '../db/db';
+import { reminderService } from '../services/reminderService';
 import { 
-  User, 
-  Target, 
-  Heart, 
-  Coins, 
-  GraduationCap, 
   ChevronRight, 
   ChevronLeft, 
-  Sparkles,
-  Zap,
-  Sliders
+  Sparkles, 
+  Check, 
+  Plus, 
+  BellRing,
+  ShieldCheck
 } from 'lucide-react';
 
 interface OnboardingProps {
   onComplete: () => void;
 }
 
+type PersonaType = 
+  | 'student' 
+  | 'professional' 
+  | 'entrepreneur' 
+  | 'creative' 
+  | 'homemaker' 
+  | 'fitness' 
+  | 'career_changer' 
+  | 'other';
+
+interface StarterPreset {
+  habits: Array<{ label: string; cat: 'health' | 'learning' | 'productivity' | 'wellness'; time: string }>;
+  taskSuggestion: { label: string; cat: RoutineTask['category']; time: string; duration: number };
+  goalPlaceholder: string;
+}
+
+const PERSONA_PRESETS: Record<PersonaType, StarterPreset> = {
+  student: {
+    habits: [
+      { label: 'Study for upcoming exams (90m)', cat: 'learning', time: '09:30 AM' },
+      { label: 'Read academic material / 20 pages', cat: 'learning', time: '04:00 PM' },
+      { label: 'Daily physical exercise or walk', cat: 'health', time: '06:00 PM' },
+      { label: 'Sleep by 11:00 PM', cat: 'wellness', time: '11:00 PM' }
+    ],
+    taskSuggestion: { label: 'Exam preparation & problem practice', cat: 'learning', time: '10:00 AM', duration: 60 },
+    goalPlaceholder: 'e.g. Score top percentile in semester exams'
+  },
+  professional: {
+    habits: [
+      { label: 'Morning deep work session (90m)', cat: 'productivity', time: '09:00 AM' },
+      { label: 'Hydrate: Drink 2.5L water', cat: 'health', time: '08:00 AM' },
+      { label: 'Evening walk & digital disconnect', cat: 'wellness', time: '07:00 PM' },
+      { label: 'Daily planning & priority review', cat: 'productivity', time: '08:30 AM' }
+    ],
+    taskSuggestion: { label: 'High-priority project milestone', cat: 'career', time: '09:30 AM', duration: 60 },
+    goalPlaceholder: 'e.g. Lead team deliverable & maintain work-life balance'
+  },
+  entrepreneur: {
+    habits: [
+      { label: 'Core business execution block (2h)', cat: 'productivity', time: '08:30 AM' },
+      { label: 'Customer outreach & sales calls', cat: 'productivity', time: '02:00 PM' },
+      { label: 'Physical workout / gym training', cat: 'health', time: '06:00 PM' },
+      { label: 'Evening cash flow & metric review', cat: 'productivity', time: '08:30 PM' }
+    ],
+    taskSuggestion: { label: 'Strategic product / sales sprint', cat: 'career', time: '09:00 AM', duration: 90 },
+    goalPlaceholder: 'e.g. Grow monthly revenue by 20%'
+  },
+  creative: {
+    habits: [
+      { label: 'Practice craft / studio block (60m)', cat: 'learning', time: '10:00 AM' },
+      { label: 'Daily creative journaling & ideas', cat: 'wellness', time: '08:00 AM' },
+      { label: 'Study masterworks & inspiration', cat: 'learning', time: '03:00 PM' },
+      { label: 'Afternoon nature walk for clarity', cat: 'wellness', time: '05:30 PM' }
+    ],
+    taskSuggestion: { label: 'Work on personal creative project', cat: 'personal', time: '10:30 AM', duration: 60 },
+    goalPlaceholder: 'e.g. Complete and publish original portfolio piece'
+  },
+  homemaker: {
+    habits: [
+      { label: 'Morning peaceful tea & mindfulness', cat: 'wellness', time: '07:00 AM' },
+      { label: 'Nutritious meal prep & planning', cat: 'health', time: '11:00 AM' },
+      { label: '30-minute fitness walk / yoga', cat: 'health', time: '05:00 PM' },
+      { label: 'Evening reading / relaxing quiet time', cat: 'wellness', time: '09:30 PM' }
+    ],
+    taskSuggestion: { label: 'Daily household & family organization', cat: 'personal', time: '09:00 AM', duration: 45 },
+    goalPlaceholder: 'e.g. Maintain active wellness & organized family schedule'
+  },
+  fitness: {
+    habits: [
+      { label: 'Workout / Training session (60m)', cat: 'health', time: '07:00 AM' },
+      { label: 'Track daily nutrition & protein intake', cat: 'health', time: '01:00 PM' },
+      { label: 'Drink 3.5L hydration throughout the day', cat: 'health', time: '08:00 AM' },
+      { label: '8 hours restorative sleep', cat: 'health', time: '10:30 PM' }
+    ],
+    taskSuggestion: { label: 'Strength & conditioning training', cat: 'health', time: '07:30 AM', duration: 60 },
+    goalPlaceholder: 'e.g. Run 10k in under 50 minutes / hit fitness target'
+  },
+  career_changer: {
+    habits: [
+      { label: 'Daily skill learning block (60m)', cat: 'learning', time: '08:30 AM' },
+      { label: 'Build portfolio project / coursework', cat: 'learning', time: '02:00 PM' },
+      { label: 'Industry networking & outreach', cat: 'productivity', time: '05:00 PM' },
+      { label: 'Daily exercise & mental reset', cat: 'wellness', time: '06:30 PM' }
+    ],
+    taskSuggestion: { label: 'New career roadmap practice module', cat: 'learning', time: '09:00 AM', duration: 60 },
+    goalPlaceholder: 'e.g. Complete certification & transition into new field'
+  },
+  other: {
+    habits: [
+      { label: 'Daily focused priority block (60m)', cat: 'productivity', time: '09:00 AM' },
+      { label: 'Physical exercise / 30m walk', cat: 'health', time: '05:00 PM' },
+      { label: 'Read inspiring book / 20 mins', cat: 'learning', time: '08:00 PM' },
+      { label: 'Evening reflection & gratitude', cat: 'wellness', time: '10:00 PM' }
+    ],
+    taskSuggestion: { label: 'Daily priority focus block', cat: 'personal', time: '09:30 AM', duration: 45 },
+    goalPlaceholder: 'e.g. Build strong daily consistency and habits'
+  }
+};
+
 export const Onboarding: React.FC<OnboardingProps> = ({ onComplete }) => {
   const [step, setStep] = useState(1);
-  const totalSteps = 6;
+  const totalSteps = 3;
 
-  // Expanded Onboarding data state initializations
-  const [formData, setFormData] = useState<OnboardingData>({
-    personal: {
-      age: 25,
-      gender: 'Female',
-      country: 'United States',
-      language: 'English',
-      occupation: 'working_professional', // One of the 10 specific life stages!
-      education: 'Bachelor of Science',
-      availableTime: 'more_120',
-      wakeUpTime: '07:00 AM',
-      sleepTime: '11:00 PM'
-    },
-    goals: {
-      career: 'Advance to Senior Engineer',
-      learning: 'Learn System Design and Go',
-      health: 'Improve core strength and workout 3 times/week',
-      financial: 'Build investment fund of $30,000',
-      personal: 'Read 2 books a month'
-    },
-    health: {
-      height: 170,
-      weight: 65,
-      activityLevel: 'moderate',
-      sleepSchedule: '11:00 PM - 7:00 AM',
-      foodPreference: 'Vegetarian',
-      allergies: 'None'
-    },
-    finance: {
-      monthlyIncome: 100000,
-      monthlyExpenses: 40000,
-      savingsTarget: 30000,
-      investmentExperience: 'beginner'
-    },
-    learning: {
-      interests: ['System Design', 'Software Architecture', 'Cognitive Neuroscience'],
-      skills: ['React', 'TypeScript', 'TailwindCSS'],
-      currentTopics: ['Generics in Go', 'Distributed Systems'],
-      targetSkills: ['Go REST API', 'Load Balancer optimization'],
-      learningStyle: 'visual',
-      weaknesses: ['Public Speaking', 'Task Delegation']
-    },
-    preferences: {
-      theme: 'dark',
-      notifications: 'essential'
+  // Step 1: Persona & Schedule
+  const [persona, setPersona] = useState<PersonaType>('student');
+  const [customPersona, setCustomPersona] = useState('');
+  const [wakeUpTime, setWakeUpTime] = useState('07:00 AM');
+  const [sleepTime, setSleepTime] = useState('11:00 PM');
+  const [userGoal, setUserGoal] = useState('');
+
+  // Step 2: Habits & First Task (Dynamic per persona)
+  const currentPreset = PERSONA_PRESETS[persona];
+  const [selectedHabits, setSelectedHabits] = useState<Array<{ label: string; cat: Habit['category']; time: string }>>([
+    { label: currentPreset.habits[0].label, cat: currentPreset.habits[0].cat, time: currentPreset.habits[0].time },
+    { label: currentPreset.habits[1].label, cat: currentPreset.habits[1].cat, time: currentPreset.habits[1].time }
+  ]);
+  const [customHabitText, setCustomHabitText] = useState('');
+  const [customHabitTime, setCustomHabitTime] = useState('08:00 AM');
+  const [customHabitCat, setCustomHabitCat] = useState<Habit['category']>('health');
+
+  const [taskLabel, setTaskLabel] = useState(currentPreset.taskSuggestion.label);
+  const [taskTime, setTaskTime] = useState(currentPreset.taskSuggestion.time);
+  const [taskDuration, setTaskDuration] = useState(currentPreset.taskSuggestion.duration);
+  const [taskCategory, setTaskCategory] = useState<RoutineTask['category']>(currentPreset.taskSuggestion.cat);
+
+  // Step 3: Language + Reminders
+  const [preferredLanguage, setPreferredLanguage] = useState<'English' | 'Tamil'>('English');
+  const [remindersEnabled, setRemindersEnabled] = useState(true);
+  const [leadMinutes, setLeadMinutes] = useState<number>(0);
+  const [notificationPermission, setNotificationPermission] = useState<NotificationPermission>(reminderService.getPermission());
+  const [, setPermissionRequested] = useState(false);
+
+  // When persona changes in Step 1, update default suggestions for Step 2
+  const handleSelectPersona = (p: PersonaType) => {
+    setPersona(p);
+    const preset = PERSONA_PRESETS[p];
+    setSelectedHabits([
+      { label: preset.habits[0].label, cat: preset.habits[0].cat, time: preset.habits[0].time },
+      { label: preset.habits[1].label, cat: preset.habits[1].cat, time: preset.habits[1].time }
+    ]);
+    setTaskLabel(preset.taskSuggestion.label);
+    setTaskTime(preset.taskSuggestion.time);
+    setTaskDuration(preset.taskSuggestion.duration);
+    setTaskCategory(preset.taskSuggestion.cat);
+  };
+
+  const handleTogglePresetHabit = (presetHabit: { label: string; cat: Habit['category']; time: string }) => {
+    const exists = selectedHabits.some(h => h.label === presetHabit.label);
+    if (exists) {
+      setSelectedHabits(prev => prev.filter(h => h.label !== presetHabit.label));
+    } else {
+      setSelectedHabits(prev => [...prev, presetHabit]);
     }
-  });
+  };
 
-  // Handle personal fields changes
-  const handlePersonalChange = (field: keyof OnboardingData['personal'], value: any) => {
-    setFormData(prev => ({
+  const handleAddCustomHabit = () => {
+    if (!customHabitText.trim()) return;
+    setSelectedHabits(prev => [
       ...prev,
-      personal: { ...prev.personal, [field]: value }
-    }));
+      { label: customHabitText.trim(), cat: customHabitCat, time: customHabitTime }
+    ]);
+    setCustomHabitText('');
   };
 
-  const handleGoalChange = (field: keyof OnboardingData['goals'], value: string) => {
-    setFormData(prev => ({
-      ...prev,
-      goals: { ...prev.goals, [field]: value }
-    }));
+  const handleRemoveHabit = (idx: number) => {
+    setSelectedHabits(prev => prev.filter((_, i) => i !== idx));
   };
 
-  const handleHealthChange = (field: keyof OnboardingData['health'], value: any) => {
-    setFormData(prev => ({
-      ...prev,
-      health: { ...prev.health, [field]: value }
-    }));
-  };
-
-  const handleFinanceChange = (field: keyof OnboardingData['finance'], value: any) => {
-    setFormData(prev => ({
-      ...prev,
-      finance: { ...prev.finance, [field]: value }
-    }));
-  };
-
-  const handleLearningChange = (field: keyof OnboardingData['learning'], value: any) => {
-    setFormData(prev => ({
-      ...prev,
-      learning: { ...prev.learning, [field]: value }
-    }));
-  };
-
-  const handlePreferenceChange = (field: 'theme' | 'notifications', value: any) => {
-    setFormData(prev => ({
-      ...prev,
-      preferences: { ...prev.preferences!, [field]: value }
-    }));
-  };
-
-  const handleTagChange = (field: 'interests' | 'skills' | 'currentTopics' | 'targetSkills' | 'weaknesses', input: string) => {
-    const arr = input.split(',').map(s => s.trim()).filter(Boolean);
-    setFormData(prev => ({
-      ...prev,
-      learning: { ...prev.learning, [field]: arr }
-    }));
-  };
-
-  const nextStep = () => {
-    if (step < totalSteps) setStep(step + 1);
-  };
-
-  const prevStep = () => {
-    if (step > 1) setStep(step - 1);
+  const handleRequestPermission = async () => {
+    const res = await reminderService.requestPermission();
+    setNotificationPermission(res);
+    setPermissionRequested(true);
+    if (res === 'granted') {
+      reminderService.sendNotification('🔔 Reminders Activated', {
+        body: 'LifeOS will send timely notifications for your routine tasks and habits.'
+      });
+    }
   };
 
   const handleFinish = () => {
-    // Update main user profile values to reflect selected life stage
     const activeAccount = dbService.getCurrentUserAccount();
-    if (activeAccount) {
-      const data = activeAccount.data;
-      data.user.role = formData.personal.occupation as any;
-      dbService.updateCurrentUserData(data);
+    if (!activeAccount) {
+      onComplete();
+      return;
     }
-    
-    dbService.saveOnboarding(formData);
+
+    const todayStr = new Date().toISOString().split('T')[0];
+
+    // Build habits list from user's selections
+    const initialHabits: Habit[] = selectedHabits.map((h, idx) => ({
+      id: `h_${Date.now()}_${idx}`,
+      label: h.label,
+      category: h.cat,
+      frequency: 'daily',
+      time: h.time,
+      streak: 0,
+      bestStreak: 0,
+      history: [],
+      riskLevel: 'low',
+      reminderEnabled: remindersEnabled
+    }));
+
+    // Build first routine task
+    const resolvedTaskLabel = taskLabel.trim() || 'Daily Priority Routine';
+    const initialTask: RoutineTask = {
+      id: `task_${Date.now()}_init`,
+      label: resolvedTaskLabel,
+      title: resolvedTaskLabel,
+      time: taskTime,
+      category: taskCategory,
+      duration: taskDuration,
+      priority: 'high',
+      completed: false,
+      status: 'todo',
+      skipped: false,
+      mandatory: true,
+      reminderEnabled: remindersEnabled,
+      dueDate: todayStr,
+      labels: [],
+      subtasks: [],
+      xpReward: 50
+    };
+
+    const occupationLabel = persona === 'other' && customPersona.trim() 
+      ? customPersona.trim() 
+      : persona.replace('_', ' ').replace(/\b\w/g, c => c.toUpperCase());
+
+    const userData = activeAccount.data;
+    userData.habits = initialHabits;
+    userData.dailyRoutines = {
+      [todayStr]: {
+        date: todayStr,
+        tasks: [initialTask],
+        overallStatus: 'normal'
+      }
+    };
+
+    // If user provided a custom goal, store it verbatim; otherwise leave empty array so prompt state renders
+    if (userGoal.trim()) {
+      userData.goals = [
+        {
+          id: `g_${Date.now()}`,
+          label: userGoal.trim(),
+          category: taskCategory === 'health' ? 'fitness' : taskCategory === 'learning' ? 'learning' : 'career',
+          progress: 5,
+          targetDate: new Date(Date.now() + 90 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
+          successProbability: 80,
+          nextSteps: ['Maintain daily habit consistency', 'Track weekly milestones'],
+          milestones: [{ id: 'm_init', label: 'Launch daily routine tracker', completed: true }]
+        }
+      ];
+    } else {
+      userData.goals = [];
+    }
+
+    userData.user.role = persona;
+    userData.settings = {
+      reminders: {
+        enabled: remindersEnabled,
+        leadMinutes,
+        soundEnabled: true,
+        permissionRequested: true
+      }
+    };
+
+    const onboardingPayload: OnboardingData = {
+      personal: {
+        age: 24,
+        gender: 'Not specified',
+        country: 'Global',
+        language: preferredLanguage,
+        occupation: occupationLabel,
+        persona: persona,
+        education: 'Self-Tracker',
+        availableTime: '60_120',
+        wakeUpTime,
+        sleepTime
+      },
+      goals: {
+        career: userGoal.trim(),
+        learning: '',
+        health: '',
+        financial: '',
+        personal: ''
+      },
+      health: {
+        height: 170,
+        weight: 65,
+        activityLevel: 'moderate',
+        sleepSchedule: `${sleepTime} - ${wakeUpTime}`,
+        foodPreference: 'Standard',
+        allergies: 'None'
+      },
+      finance: { monthlyIncome: 0, monthlyExpenses: 0, savingsTarget: 0, investmentExperience: 'beginner' },
+      learning: { interests: [], skills: [], currentTopics: [], targetSkills: [], learningStyle: 'visual' },
+      preferences: { theme: 'dark', notifications: remindersEnabled ? 'all' : 'none' }
+    };
+
+    dbService.updateCurrentUserData(userData);
+    dbService.saveOnboarding(onboardingPayload);
     onComplete();
   };
+
+  const personaOptions: Array<{ id: PersonaType; label: string; icon: string; desc: string }> = [
+    { id: 'student', label: 'Student', icon: '🎓', desc: 'Studies, exams, academic routines' },
+    { id: 'professional', label: 'Working Professional', icon: '💼', desc: 'Deep work, meetings, balance' },
+    { id: 'entrepreneur', label: 'Entrepreneur / Founder', icon: '🚀', desc: 'Execution, outreach, strategy' },
+    { id: 'creative', label: 'Creative / Artist', icon: '🎨', desc: 'Studio craft, ideas, practice' },
+    { id: 'homemaker', label: 'Homemaker / Parent', icon: '🏡', desc: 'Family logistics, wellness, time' },
+    { id: 'fitness', label: 'Fitness-Focused', icon: '🏋️', desc: 'Training, macros, hydration' },
+    { id: 'career_changer', label: 'Career Changer', icon: '⚡', desc: 'Upskilling, portfolio, networking' },
+    { id: 'other', label: 'Other', icon: '✨', desc: 'Custom lifestyle & habits' },
+  ];
 
   return (
     <div style={{
@@ -153,482 +342,398 @@ export const Onboarding: React.FC<OnboardingProps> = ({ onComplete }) => {
     }}>
       <div className="glass-card glow-violet" style={{
         width: '100%',
-        maxWidth: '720px',
-        padding: '40px',
+        maxWidth: '660px',
+        padding: '36px',
         border: '1px solid var(--border-color-hover)',
         borderRadius: '24px',
-        background: 'rgba(17, 19, 31, 0.85)'
+        background: 'rgba(17, 19, 31, 0.94)',
+        backdropFilter: 'blur(16px)'
       }}>
-        {/* Top Progress bar */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '32px' }}>
-          <div>
-            <span style={{ fontSize: '0.75rem', color: 'var(--secondary)', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.1em' }}>
-              STEP {step} OF {totalSteps}
+        {/* Step progress header */}
+        <div style={{ marginBottom: '28px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+              <div style={{
+                width: '34px', height: '34px', borderRadius: '10px',
+                background: 'var(--grad-primary)', display: 'flex', alignItems: 'center', justifyContent: 'center'
+              }}>
+                <Sparkles size={18} color="#fff" />
+              </div>
+              <div>
+                <h2 style={{ fontSize: '1.25rem', fontWeight: 800 }}>Personalize Your Self-Tracker</h2>
+                <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>Step {step} of {totalSteps}</span>
+              </div>
+            </div>
+            <span className="pill pill-primary" style={{ fontSize: '0.75rem', fontWeight: 700 }}>
+              {step === 1 ? '1. About You' : step === 2 ? '2. Habits & Plan' : '3. Language & Reminders'}
             </span>
-            <h2 style={{ fontSize: '1.6rem', fontWeight: 800, marginTop: '4px' }}>
-              {step === 1 && 'Personal Profile Identity'}
-              {step === 2 && 'Life Core Aspirations'}
-              {step === 3 && 'Biometric Health Matrix'}
-              {step === 4 && 'Financial Strategy Parameters'}
-              {step === 5 && 'Cognitive Learning Profile'}
-              {step === 6 && 'System Preferences'}
-            </h2>
           </div>
-          <div style={{ display: 'flex', gap: '4px' }}>
-            {Array.from({ length: totalSteps }).map((_, idx) => (
+
+          <div style={{ display: 'flex', gap: '8px' }}>
+            {[1, 2, 3].map((s) => (
               <div
-                key={idx}
+                key={s}
                 style={{
-                  width: '24px',
-                  height: '6px',
+                  flex: 1,
+                  height: '5px',
                   borderRadius: '3px',
-                  background: idx + 1 <= step ? 'var(--grad-primary)' : 'rgba(255,255,255,0.05)',
-                  transition: 'var(--transition)'
+                  background: s <= step ? 'var(--grad-primary)' : 'rgba(255,255,255,0.08)',
+                  transition: 'all 0.3s ease'
                 }}
               />
             ))}
           </div>
         </div>
 
-        {/* Step contents */}
-        <div style={{ minHeight: '340px', marginBottom: '32px' }}>
-          
-          {/* STEP 1: IDENTITY */}
-          {step === 1 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                <div>
-                  <label className="label-text">Age</label>
-                  <input
-                    type="number"
-                    value={formData.personal.age}
-                    onChange={e => handlePersonalChange('age', parseInt(e.target.value) || 0)}
-                    className="input-field"
-                  />
-                </div>
-                <div>
-                  <label className="label-text">Gender (Optional)</label>
-                  <select
-                    value={formData.personal.gender}
-                    onChange={e => handlePersonalChange('gender', e.target.value)}
-                    className="input-field"
-                    style={{ background: 'rgba(17,19,31,0.95)' }}
-                  >
-                    <option value="Female">Female</option>
-                    <option value="Male">Male</option>
-                    <option value="Non-binary">Non-binary</option>
-                    <option value="Prefer not to say">Prefer not to say / Optional</option>
-                  </select>
-                </div>
-              </div>
+        {/* STEP 1: WHAT BEST DESCRIBES YOU */}
+        {step === 1 && (
+          <div>
+            <h3 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '6px' }}>What best describes you right now?</h3>
+            <p style={{ color: 'var(--text-sub)', fontSize: '0.875rem', marginBottom: '20px' }}>
+              We will tailor your starter habits and daily plan suggestions to match your life context.
+            </p>
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                <div>
-                  <label className="label-text">Country</label>
-                  <input
-                    type="text"
-                    value={formData.personal.country}
-                    onChange={e => handlePersonalChange('country', e.target.value)}
-                    className="input-field"
-                  />
-                </div>
-                <div>
-                  <label className="label-text">Primary Language</label>
-                  <input
-                    type="text"
-                    value={formData.personal.language}
-                    onChange={e => handlePersonalChange('language', e.target.value)}
-                    className="input-field"
-                  />
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                <div>
-                  <label className="label-text">Life Stage Role</label>
-                  <select
-                    value={formData.personal.occupation}
-                    onChange={e => handlePersonalChange('occupation', e.target.value)}
-                    className="input-field"
-                    style={{ background: 'rgba(17,19,31,0.95)' }}
+            {/* Persona grid */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(135px, 1fr))', gap: '10px', marginBottom: '20px' }}>
+              {personaOptions.map((opt) => {
+                const isSelected = persona === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => handleSelectPersona(opt.id)}
+                    style={{
+                      padding: '12px 10px',
+                      borderRadius: '12px',
+                      border: '1px solid',
+                      borderColor: isSelected ? 'var(--secondary)' : 'var(--border-color)',
+                      background: isSelected ? 'rgba(139, 92, 246, 0.15)' : 'rgba(255,255,255,0.02)',
+                      cursor: 'pointer',
+                      textAlign: 'center',
+                      transition: 'all 0.15s ease',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: '4px'
+                    }}
                   >
-                    <option value="school_student">School Student</option>
-                    <option value="college_student">College Student</option>
-                    <option value="university_student">University Student</option>
-                    <option value="job_seeker">Job Seeker</option>
-                    <option value="working_professional">Working Professional</option>
-                    <option value="freelancer">Freelancer</option>
-                    <option value="entrepreneur">Entrepreneur</option>
-                    <option value="homemaker">Homemaker</option>
-                    <option value="parent">Parent / Family Head</option>
-                    <option value="senior_citizen">Senior Citizen</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="label-text">Education Level</label>
-                  <input
-                    type="text"
-                    value={formData.personal.education}
-                    onChange={e => handlePersonalChange('education', e.target.value)}
-                    className="input-field"
-                  />
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px' }}>
-                <div>
-                  <label className="label-text">Focus Hours</label>
-                  <select
-                    value={formData.personal.availableTime || 'more_120'}
-                    onChange={e => handlePersonalChange('availableTime', e.target.value)}
-                    className="input-field"
-                    style={{ background: 'rgba(17,19,31,0.95)' }}
-                  >
-                    <option value="less_30">Less than 30 mins</option>
-                    <option value="30_60">30 - 60 mins</option>
-                    <option value="60_120">1 - 2 hours</option>
-                    <option value="more_120">More than 2 hours</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="label-text">Wake-Up Time</label>
-                  <input
-                    type="text"
-                    value={formData.personal.wakeUpTime || '07:00 AM'}
-                    onChange={e => handlePersonalChange('wakeUpTime', e.target.value)}
-                    className="input-field"
-                    placeholder="e.g. 07:00 AM"
-                  />
-                </div>
-                <div>
-                  <label className="label-text">Sleep Time</label>
-                  <input
-                    type="text"
-                    value={formData.personal.sleepTime || '11:00 PM'}
-                    onChange={e => handlePersonalChange('sleepTime', e.target.value)}
-                    className="input-field"
-                    placeholder="e.g. 11:00 PM"
-                  />
-                </div>
-              </div>
+                    <span style={{ fontSize: '1.4rem' }}>{opt.icon}</span>
+                    <strong style={{ fontSize: '0.8rem', color: isSelected ? '#fff' : 'var(--text-main)', display: 'block' }}>
+                      {opt.label}
+                    </strong>
+                  </button>
+                );
+              })}
             </div>
-          )}
 
-          {/* STEP 2: ASPIRATIONS */}
-          {step === 2 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '18px' }}>
-              <div>
-                <label className="label-text">Career / Vocation Goal</label>
-                <textarea
-                  value={formData.goals.career}
-                  onChange={e => handleGoalChange('career', e.target.value)}
-                  style={{ width: '100%', height: '52px', padding: '12px', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--border-color)', borderRadius: '10px', color: '#fff', resize: 'none', outline: 'none' }}
-                />
-              </div>
-              <div>
-                <label className="label-text">Study & Cognitive Goal</label>
-                <textarea
-                  value={formData.goals.learning}
-                  onChange={e => handleGoalChange('learning', e.target.value)}
-                  style={{ width: '100%', height: '52px', padding: '12px', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--border-color)', borderRadius: '10px', color: '#fff', resize: 'none', outline: 'none' }}
-                />
-              </div>
-              <div>
-                <label className="label-text">Health & Fitness Goal</label>
-                <textarea
-                  value={formData.goals.health}
-                  onChange={e => handleGoalChange('health', e.target.value)}
-                  style={{ width: '100%', height: '52px', padding: '12px', background: 'rgba(255,255,255,0.03)', border: '1px solid var(--border-color)', borderRadius: '10px', color: '#fff', resize: 'none', outline: 'none' }}
-                />
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                <div>
-                  <label className="label-text">Financial Target Goal</label>
-                  <input
-                    type="text"
-                    value={formData.goals.financial}
-                    onChange={e => handleGoalChange('financial', e.target.value)}
-                    className="input-field"
-                  />
-                </div>
-                <div>
-                  <label className="label-text">Personal / Wellness Goal</label>
-                  <input
-                    type="text"
-                    value={formData.goals.personal}
-                    onChange={e => handleGoalChange('personal', e.target.value)}
-                    className="input-field"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* STEP 3: BIOMETRIC HEALTH */}
-          {step === 3 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                <div>
-                  <label className="label-text">Height (cm)</label>
-                  <input
-                    type="number"
-                    value={formData.health.height}
-                    onChange={e => handleHealthChange('height', parseInt(e.target.value) || 0)}
-                    className="input-field"
-                  />
-                </div>
-                <div>
-                  <label className="label-text">Weight (kg)</label>
-                  <input
-                    type="number"
-                    value={formData.health.weight}
-                    onChange={e => handleHealthChange('weight', parseInt(e.target.value) || 0)}
-                    className="input-field"
-                  />
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                <div>
-                  <label className="label-text">Weekly Activity Level</label>
-                  <select
-                    value={formData.health.activityLevel}
-                    onChange={e => handleHealthChange('activityLevel', e.target.value)}
-                    className="input-field"
-                    style={{ background: 'rgba(17,19,31,0.95)' }}
-                  >
-                    <option value="sedentary">Sedentary (No workouts)</option>
-                    <option value="light">Light (1-2 days/week)</option>
-                    <option value="moderate">Moderate (3-4 days/week)</option>
-                    <option value="active">Active (5-6 days/week)</option>
-                    <option value="very_active">Athlete (Daily high-intensity)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="label-text">Target Sleep Windows</label>
-                  <input
-                    type="text"
-                    value={formData.health.sleepSchedule}
-                    onChange={e => handleHealthChange('sleepSchedule', e.target.value)}
-                    className="input-field"
-                  />
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                <div>
-                  <label className="label-text">Diet / Food Preference</label>
-                  <input
-                    type="text"
-                    value={formData.health.foodPreference}
-                    onChange={e => handleHealthChange('foodPreference', e.target.value)}
-                    className="input-field"
-                  />
-                </div>
-                <div>
-                  <label className="label-text">Allergies / Restrictions</label>
-                  <input
-                    type="text"
-                    value={formData.health.allergies}
-                    onChange={e => handleHealthChange('allergies', e.target.value)}
-                    className="input-field"
-                  />
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* STEP 4: FINANCIAL */}
-          {step === 4 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                <div>
-                  <label className="label-text">Monthly Income ($ / ₹)</label>
-                  <input
-                    type="number"
-                    value={formData.finance.monthlyIncome}
-                    onChange={e => handleFinanceChange('monthlyIncome', parseInt(e.target.value) || 0)}
-                    className="input-field"
-                  />
-                </div>
-                <div>
-                  <label className="label-text">Monthly Expenses ($ / ₹)</label>
-                  <input
-                    type="number"
-                    value={formData.finance.monthlyExpenses}
-                    onChange={e => handleFinanceChange('monthlyExpenses', parseInt(e.target.value) || 0)}
-                    className="input-field"
-                  />
-                </div>
-              </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                <div>
-                  <label className="label-text">Target Monthly Savings ($ / ₹)</label>
-                  <input
-                    type="number"
-                    value={formData.finance.savingsTarget}
-                    onChange={e => handleFinanceChange('savingsTarget', parseInt(e.target.value) || 0)}
-                    className="input-field"
-                  />
-                </div>
-                <div>
-                  <label className="label-text">Investment Experience</label>
-                  <select
-                    value={formData.finance.investmentExperience}
-                    onChange={e => handleFinanceChange('investmentExperience', e.target.value)}
-                    className="input-field"
-                    style={{ background: 'rgba(17,19,31,0.95)' }}
-                  >
-                    <option value="none">No experience (Saving cash)</option>
-                    <option value="beginner">Beginner (Index/Mutual Funds)</option>
-                    <option value="intermediate">Intermediate (Individual Equity/Cryptocurrency)</option>
-                    <option value="expert">Expert (Active Portfolio allocation)</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* STEP 5: COGNITIVE LEARNING */}
-          {step === 5 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-              <div>
-                <label className="label-text">Learning Interests (comma separated)</label>
+            {persona === 'other' && (
+              <div style={{ marginBottom: '16px' }}>
+                <label style={{ fontSize: '0.8rem', color: 'var(--text-sub)', display: 'block', marginBottom: '4px' }}>
+                  Describe your occupation / lifestyle
+                </label>
                 <input
                   type="text"
-                  placeholder="e.g. Design, Neural Networks, Stock Investing"
-                  value={formData.learning.interests.join(', ')}
-                  onChange={e => handleTagChange('interests', e.target.value)}
+                  value={customPersona}
+                  onChange={(e) => setCustomPersona(e.target.value)}
+                  placeholder="e.g., Freelance Photographer / Athlete"
                   className="input-field"
+                  style={{ width: '100%', padding: '10px 12px', fontSize: '0.85rem' }}
                 />
               </div>
+            )}
 
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                <div>
-                  <label className="label-text">Acquired Skills (comma separated)</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Coding, Speaking, Analytics"
-                    value={formData.learning.skills.join(', ')}
-                    onChange={e => handleTagChange('skills', e.target.value)}
-                    className="input-field"
-                  />
-                </div>
-                <div>
-                  <label className="label-text">Skills Studying Now (comma separated)</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. System Design roadmaps, Leetcode"
-                    value={formData.learning.currentTopics.join(', ')}
-                    onChange={e => handleTagChange('currentTopics', e.target.value)}
-                    className="input-field"
-                  />
-                </div>
+            {/* Daily Schedule Times */}
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
+              <div>
+                <label style={{ fontSize: '0.8rem', color: 'var(--text-sub)', display: 'block', marginBottom: '4px' }}>
+                  Typical Wake-up Time
+                </label>
+                <input
+                  type="text"
+                  value={wakeUpTime}
+                  onChange={(e) => setWakeUpTime(e.target.value)}
+                  placeholder="07:00 AM"
+                  className="input-field"
+                  style={{ width: '100%', padding: '10px 12px', fontSize: '0.85rem' }}
+                />
               </div>
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                <div>
-                  <label className="label-text">Skill Weaknesses (comma separated)</label>
-                  <input
-                    type="text"
-                    placeholder="e.g. Public Speaking, Writing copy"
-                    value={formData.learning.weaknesses?.join(', ') || ''}
-                    onChange={e => handleTagChange('weaknesses', e.target.value)}
-                    className="input-field"
-                  />
-                </div>
-                <div>
-                  <label className="label-text">Preferred Learning Style</label>
-                  <select
-                    value={formData.learning.learningStyle}
-                    onChange={e => handleLearningChange('learningStyle', e.target.value)}
-                    className="input-field"
-                    style={{ background: 'rgba(17,19,31,0.95)' }}
-                  >
-                    <option value="visual">Visual (Video roadmaps, graphs)</option>
-                    <option value="auditory">Auditory (Lectures, audio coach)</option>
-                    <option value="kinesthetic">Kinesthetic (Active coding, quizzes)</option>
-                    <option value="reading">Reading (Manuals, documentation sheets)</option>
-                  </select>
-                </div>
+              <div>
+                <label style={{ fontSize: '0.8rem', color: 'var(--text-sub)', display: 'block', marginBottom: '4px' }}>
+                  Typical Bed Time
+                </label>
+                <input
+                  type="text"
+                  value={sleepTime}
+                  onChange={(e) => setSleepTime(e.target.value)}
+                  placeholder="11:00 PM"
+                  className="input-field"
+                  style={{ width: '100%', padding: '10px 12px', fontSize: '0.85rem' }}
+                />
               </div>
             </div>
-          )}
 
-          {/* STEP 6: PREFERENCES & SYSTEM */}
-          {step === 6 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
-                <div>
-                  <label className="label-text">Theme Preference</label>
-                  <select
-                    value={formData.preferences?.theme || 'dark'}
-                    onChange={e => handlePreferenceChange('theme', e.target.value)}
-                    className="input-field"
-                    style={{ background: 'rgba(17,19,31,0.95)' }}
-                  >
-                    <option value="dark">Premium Dark (Neon violet)</option>
-                    <option value="light">Minimalist Light (Steel grey)</option>
-                    <option value="amoled">Amoled Sovereign (Pure pitch black)</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="label-text">Notification Mode</label>
-                  <select
-                    value={formData.preferences?.notifications || 'essential'}
-                    onChange={e => handlePreferenceChange('notifications', e.target.value)}
-                    className="input-field"
-                    style={{ background: 'rgba(17,19,31,0.95)' }}
-                  >
-                    <option value="all">Active AI Notifications (Remind everything)</option>
-                    <option value="essential">Essential Reminders (Medicines, Bills, Meetings)</option>
-                    <option value="none">Sovereign Silence (No popups)</option>
-                  </select>
-                </div>
-              </div>
+            {/* Optional Primary Goal */}
+            <div>
+              <label style={{ fontSize: '0.8rem', color: 'var(--text-sub)', display: 'block', marginBottom: '4px' }}>
+                Primary Focus or Goal <span style={{ color: 'var(--text-muted)' }}>(Optional — leave blank to set later)</span>
+              </label>
+              <input
+                type="text"
+                value={userGoal}
+                onChange={(e) => setUserGoal(e.target.value)}
+                placeholder={currentPreset.goalPlaceholder}
+                className="input-field"
+                style={{ width: '100%', padding: '10px 12px', fontSize: '0.9rem' }}
+              />
+            </div>
+          </div>
+        )}
 
-              <div style={{ background: 'rgba(255,255,255,0.01)', border: '1px solid rgba(255,255,255,0.03)', padding: '20px', borderRadius: '14px', textAlign: 'center' }}>
-                <span style={{ fontSize: '1.5rem', display: 'block', marginBottom: '8px' }}>🤖</span>
-                <strong style={{ fontSize: '0.95rem', display: 'block', marginBottom: '6px' }}>Onboarding Verification Ready</strong>
-                <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-                  Clicking the button below compiles your digital twin core settings. Evolve your level and earn XP immediately.
-                </p>
+        {/* STEP 2: HABITS & ROUTINE TASK */}
+        {step === 2 && (
+          <div>
+            <h3 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '6px' }}>
+              Select Starter Habits & First Task
+            </h3>
+            <p style={{ color: 'var(--text-sub)', fontSize: '0.875rem', marginBottom: '16px' }}>
+              Tap suggestions tailored for <strong>{personaOptions.find(p => p.id === persona)?.label}</strong> or add your own.
+            </p>
+
+            {/* Preset Suggestions */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
+              {currentPreset.habits.map((item) => {
+                const isSelected = selectedHabits.some(h => h.label === item.label);
+                return (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => handleTogglePresetHabit(item)}
+                    style={{
+                      padding: '10px 14px',
+                      borderRadius: '10px',
+                      border: '1px solid',
+                      borderColor: isSelected ? 'var(--secondary)' : 'var(--border-color)',
+                      background: isSelected ? 'rgba(139, 92, 246, 0.12)' : 'rgba(255,255,255,0.02)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      cursor: 'pointer',
+                      color: '#fff',
+                      textAlign: 'left'
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <div style={{
+                        width: '18px', height: '18px', borderRadius: '4px',
+                        border: '2px solid',
+                        borderColor: isSelected ? 'var(--secondary)' : 'var(--text-sub)',
+                        background: isSelected ? 'var(--secondary)' : 'none',
+                        display: 'flex', alignItems: 'center', justifyContent: 'center'
+                      }}>
+                        {isSelected && <Check size={12} strokeWidth={3} color="#fff" />}
+                      </div>
+                      <span style={{ fontSize: '0.875rem', fontWeight: 600 }}>{item.label}</span>
+                    </div>
+                    <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>⏱️ {item.time}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Custom Habit input */}
+            <div style={{ padding: '12px', background: 'rgba(255,255,255,0.02)', borderRadius: '12px', border: '1px solid var(--border-color)', marginBottom: '20px' }}>
+              <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'block', marginBottom: '8px', fontWeight: 600 }}>
+                + Add Custom Habit
+              </span>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                <input
+                  type="text"
+                  value={customHabitText}
+                  onChange={(e) => setCustomHabitText(e.target.value)}
+                  placeholder="e.g. Read 15 mins"
+                  className="input-field"
+                  style={{ flex: 2, minWidth: '160px', padding: '8px 12px', fontSize: '0.85rem' }}
+                />
+                <input
+                  type="text"
+                  value={customHabitTime}
+                  onChange={(e) => setCustomHabitTime(e.target.value)}
+                  placeholder="08:00 AM"
+                  className="input-field"
+                  style={{ width: '90px', padding: '8px 10px', fontSize: '0.85rem' }}
+                />
+                <select
+                  value={customHabitCat}
+                  onChange={(e) => setCustomHabitCat(e.target.value as Habit['category'])}
+                  className="input-field"
+                  style={{ width: '110px', padding: '8px 8px', fontSize: '0.825rem' }}
+                >
+                  <option value="health">Health</option>
+                  <option value="learning">Learning</option>
+                  <option value="productivity">Productivity</option>
+                  <option value="wellness">Wellness</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={handleAddCustomHabit}
+                  className="btn btn-secondary"
+                  style={{ padding: '8px 14px', fontSize: '0.85rem' }}
+                >
+                  <Plus size={14} /> Add
+                </button>
               </div>
             </div>
-          )}
 
-        </div>
+            {/* First Task Section */}
+            <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '16px' }}>
+              <label style={{ fontSize: '0.85rem', fontWeight: 700, color: '#fff', display: 'block', marginBottom: '8px' }}>
+                First Scheduled Task for Today's Plan
+              </label>
+              <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: '8px' }}>
+                <input
+                  type="text"
+                  value={taskLabel}
+                  onChange={(e) => setTaskLabel(e.target.value)}
+                  placeholder="e.g., Focus Work Block"
+                  className="input-field"
+                  style={{ padding: '8px 12px', fontSize: '0.85rem' }}
+                />
+                <input
+                  type="text"
+                  value={taskTime}
+                  onChange={(e) => setTaskTime(e.target.value)}
+                  placeholder="09:30 AM"
+                  className="input-field"
+                  style={{ padding: '8px 10px', fontSize: '0.85rem' }}
+                />
+                <input
+                  type="number"
+                  min="5"
+                  max="240"
+                  value={taskDuration}
+                  onChange={(e) => setTaskDuration(parseInt(e.target.value) || 30)}
+                  className="input-field"
+                  style={{ padding: '8px 10px', fontSize: '0.85rem' }}
+                  title="Duration in minutes"
+                />
+              </div>
+            </div>
+          </div>
+        )}
 
-        {/* Bottom controls */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        {/* STEP 3: LANGUAGE + REMINDERS */}
+        {step === 3 && (
+          <div>
+            <h3 style={{ fontSize: '1.25rem', fontWeight: 700, marginBottom: '6px' }}>Language & Reminders</h3>
+            <p style={{ color: 'var(--text-sub)', fontSize: '0.875rem', marginBottom: '20px' }}>
+              Choose your preferred language and when to receive notifications.
+            </p>
+
+            {/* Language selector */}
+            <div style={{ padding: '16px', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-color)', borderRadius: '12px', marginBottom: '20px' }}>
+              <h4 style={{ fontSize: '0.9rem', fontWeight: 700, color: '#fff', marginBottom: '12px' }}>🌐 Preferred Language</h4>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                {(['English', 'Tamil'] as const).map(lng => (
+                  <button key={lng} type="button" onClick={() => setPreferredLanguage(lng)}
+                    style={{ padding: '12px', borderRadius: '10px', border: '1px solid', borderColor: preferredLanguage === lng ? 'var(--secondary)' : 'var(--border-color)', background: preferredLanguage === lng ? 'rgba(139,92,246,0.15)' : 'rgba(255,255,255,0.02)', cursor: 'pointer', color: '#fff', fontWeight: 600, fontSize: '0.9rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
+                    {preferredLanguage === lng && <Check size={14} color="var(--secondary)" />}
+                    {lng === 'Tamil' ? 'தமிழ் (Tamil)' : 'English'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Notification timing */}
+            <div style={{ padding: '16px', background: 'rgba(255,255,255,0.02)', border: '1px solid var(--border-color)', borderRadius: '12px', marginBottom: '20px' }}>
+              <h4 style={{ fontSize: '0.9rem', fontWeight: 700, color: '#fff', marginBottom: '4px' }}>🔔 Notification Timing</h4>
+              <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '12px' }}>
+                Default for all tasks and habits — you can override per-item later.
+              </p>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {[
+                  { val: 0,  label: 'Notify exactly at task time' },
+                  { val: 5,  label: 'Notify 5 minutes before' },
+                  { val: 10, label: 'Notify 10 minutes before' }
+                ].map(opt => (
+                  <button key={opt.val} type="button" onClick={() => setLeadMinutes(opt.val)}
+                    style={{ padding: '10px 14px', borderRadius: '10px', border: '1px solid', borderColor: leadMinutes === opt.val ? 'var(--secondary)' : 'var(--border-color)', background: leadMinutes === opt.val ? 'rgba(139,92,246,0.12)' : 'rgba(255,255,255,0.02)', cursor: 'pointer', color: '#fff', fontSize: '0.875rem', fontWeight: leadMinutes === opt.val ? 700 : 400, display: 'flex', alignItems: 'center', gap: '10px', textAlign: 'left' }}>
+                    <div style={{ width: '16px', height: '16px', borderRadius: '50%', border: '2px solid', borderColor: leadMinutes === opt.val ? 'var(--secondary)' : 'var(--text-sub)', background: leadMinutes === opt.val ? 'var(--secondary)' : 'none', flexShrink: 0 }} />
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Browser permission */}
+            <div style={{ padding: '20px', borderRadius: '14px', background: 'rgba(139,92,246,0.08)', border: '1px solid rgba(139,92,246,0.25)', marginBottom: '20px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <div style={{ width: '38px', height: '38px', borderRadius: '10px', background: 'rgba(139,92,246,0.2)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <BellRing size={20} color="var(--secondary)" />
+                  </div>
+                  <div>
+                    <h4 style={{ fontSize: '0.95rem', fontWeight: 700, color: '#fff' }}>Desktop & Browser Notifications</h4>
+                    <span style={{ fontSize: '0.8rem', color: 'var(--text-sub)' }}>
+                      Status: <strong style={{ color: notificationPermission === 'granted' ? 'var(--success)' : '#f59e0b' }}>
+                        {notificationPermission.toUpperCase()}
+                      </strong>
+                    </span>
+                  </div>
+                </div>
+                {notificationPermission !== 'granted' && (
+                  <button type="button" onClick={handleRequestPermission} className="btn btn-primary" style={{ padding: '8px 16px', fontSize: '0.85rem' }}>
+                    Allow Notifications
+                  </button>
+                )}
+              </div>
+              {notificationPermission === 'granted' && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--success)', fontSize: '0.85rem' }}>
+                  <ShieldCheck size={16} />
+                  <span>Real browser alerts are active and ready!</span>
+                </div>
+              )}
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div>
+                <span style={{ fontSize: '0.9rem', fontWeight: 600, color: '#fff', display: 'block' }}>Enable Routine Reminders</span>
+                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Trigger notifications when tasks & habits are due</span>
+              </div>
+              <input type="checkbox" checked={remindersEnabled} onChange={e => setRemindersEnabled(e.target.checked)} style={{ width: '18px', height: '18px', accentColor: 'var(--secondary)', cursor: 'pointer' }} />
+            </div>
+          </div>
+        )}
+
+        {/* Footer Navigation Buttons */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '32px' }}>
           {step > 1 ? (
             <button
-              onClick={prevStep}
+              type="button"
+              onClick={() => setStep(s => s - 1)}
               className="btn btn-secondary"
-              style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+              style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             >
               <ChevronLeft size={16} /> Back
             </button>
-          ) : (
-            <div />
-          )}
+          ) : <div />}
 
           {step < totalSteps ? (
             <button
-              onClick={nextStep}
+              type="button"
+              onClick={() => setStep(s => s + 1)}
               className="btn btn-primary"
-              style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+              style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
             >
               Next Step <ChevronRight size={16} />
             </button>
           ) : (
             <button
+              type="button"
               onClick={handleFinish}
               className="btn btn-primary"
-              style={{ display: 'flex', alignItems: 'center', gap: '8px', background: 'var(--grad-teal)', border: 'none' }}
+              style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '12px 24px', fontWeight: 700 }}
             >
-              Deploy Personal Twin <Sparkles size={16} />
+              <Check size={18} /> Launch Tracker
             </button>
           )}
         </div>
@@ -636,5 +741,4 @@ export const Onboarding: React.FC<OnboardingProps> = ({ onComplete }) => {
     </div>
   );
 };
-
 export default Onboarding;
